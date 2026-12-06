@@ -77,7 +77,7 @@ export const SvgDiagramFrame: React.FC<SvgDiagramFrameProps> = ({
           </button>
         </div>
       </div>
-      <div className="rounded-xl overflow-hidden bg-slate-950 border border-slate-800/80">
+      <div className="rounded-xl overflow-hidden bg-white border border-slate-300">
         <img
           src={dataUri}
           alt={title}

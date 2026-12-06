@@ -23,11 +23,10 @@ import {
 } from '../logic/decodeCipher';
 import { FullCourseworkCalculation } from '../logic/calculations';
 import {
-  CITIES_DATA,
-  DEFAULT_CITY_ID,
   WIND_DIRECTION_LABELS,
   WIND_DIRECTION_ORDER,
   WindDirection,
+  getCityById,
 } from '../data/climate';
 import {
   COLLECTORS_CATALOG,
@@ -62,7 +61,7 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
 
   const ov = cipher.overrides || {};
   const econ = ov.economicsOverrides || {};
-  const baseCity = CITIES_DATA[cipher.cityCode] ?? CITIES_DATA[DEFAULT_CITY_ID];
+  const baseCity = getCityById(cipher.cityCode, ov.customCityData);
 
   const updateOverrideFields = (patch: Partial<CalculationOverrides>) => {
     const next: Record<string, unknown> = { ...ov };
@@ -731,10 +730,23 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   />
                 </div>
                 <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
+                  <label className="text-[11px] text-slate-400 block">
+                    Поправка f_ущ (авт. {calc.section6.fDamage.toFixed(3)}):
+                  </label>
+                  <NumericInput
+                    allowEmpty
+                    min={0.05}
+                    max={50}
+                    value={econ.fDamageOverride ?? calc.section6.fDamage}
+                    onChange={(v) => updateEconField('fDamageOverride', v)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                  />
+                </div>
+                <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
                   <label className="text-[11px] text-slate-400 block">Рассеивание тв. частиц fтв:</label>
                   <NumericInput
                     allowEmpty
-                    min={0.5}
+                    min={0.05}
                     max={50}
                     value={econ.fSolid ?? calc.section6.fSolid}
                     onChange={(v) => updateEconField('fSolid', v)}
@@ -745,7 +757,7 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <label className="text-[11px] text-slate-400 block">Рассеивание газов fгаз:</label>
                   <NumericInput
                     allowEmpty
-                    min={0.5}
+                    min={0.05}
                     max={50}
                     value={econ.fGas ?? calc.section6.fGas}
                     onChange={(v) => updateEconField('fGas', v)}

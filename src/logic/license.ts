@@ -68,7 +68,7 @@ export interface ManagedLicenseRecord {
   source: 'cloud' | 'local';
 }
 
-const MASTER_PAIR_STORAGE_KEY = 'teplofiz_master_pair_id_v1';
+const MASTER_PAIR_STORAGE_KEY = 'ecology_master_pair_id_v1';
 
 export function getMasterPairId(): string | null {
   const storage = getSafeStorage();
@@ -142,93 +142,96 @@ export interface BuiltInKeyDef {
 export const BUILT_IN_KEYS: BuiltInKeyDef[] = [
   {
     scope: 'cipher',
-    code: 'CIPHER-DEMO-2026-X1',
-    hash: 'a85f04f1a20ae6e8158bcbb4e0e66416025ed594c36f93f13dcd9afcaca8ac64',
+    code: 'ECOL-DEMO-2026-E1',
+    hash: 'dd9100e37edcc9df93b998c302ad936b6061a070d89824be5daa949c03d9e8dd',
     pairId: 'builtin-demo-1',
     ownerName: 'Встроенный демо #1',
   },
   {
     scope: 'basement',
-    code: 'BASEMENT-DEMO-2026-B1',
-    hash: '112863d63d6329df7371829b3e7a4124a3bff1150d2262518021a6cc84fe6153',
+    code: 'ECOB-DEMO-2026-K1',
+    hash: '517616775c7e033e67bcd540d2d43ddbed4ac906158f904417ff6575f9c395b1',
     pairId: 'builtin-demo-1',
     ownerName: 'Встроенный демо #1',
   },
   {
     scope: 'cipher',
-    code: 'BNTU-CIPHER-PASS-7K',
-    hash: '4ca58add106d5624fd35f406a8089ec3270edc670a63e32bb0a5fb8504f9ac0e',
+    code: 'BNTU-ECOL-PASS-7E',
+    hash: '48ca17a25082684da1de892906643a18a89b7add1d1aaf3def216e49fa57b4a7',
     pairId: 'builtin-bntu-2',
     ownerName: 'Встроенный БНТУ #2',
   },
   {
     scope: 'basement',
-    code: 'BNTU-BASEMENT-PASS-8Z',
-    hash: '107183db1be81fc5adf4e5cab5fb8de63d0f6988021eef3a4ef7975ca9a66bd2',
+    code: 'BNTU-ECOB-PASS-8K',
+    hash: '5bb64029fe2961e999ec5808cb55d46b899a1cfc647093e284d56ebd409c08c3',
     pairId: 'builtin-bntu-2',
     ownerName: 'Встроенный БНТУ #2',
   },
   {
     scope: 'cipher',
-    code: 'CALC-MASTER-BY-99',
-    hash: '78ac77a7893b9085eeffb7aa193ca086c6a73e40a45157d021200ae9353ecea9',
+    code: 'ECOL-MASTER-BY-99',
+    hash: 'b339900830fa95083975a7343b109394a35df0bc0664fb1122f30095ea91a567',
     pairId: 'builtin-master-3',
     ownerName: 'Встроенный #3',
   },
   {
     scope: 'basement',
-    code: 'CELLAR-THERMAL-KEY-3',
-    hash: 'b40c1eb7605c5d0a94f2e691c7c51d62f5872c4ec06d1fd99969f140574a22a4',
+    code: 'ECOB-ECON-KEY-3',
+    hash: '0a380e3fd05a7cb9ae256a42a8671eb38d207e6ecb55afb4e04f71108428252e',
     pairId: 'builtin-master-3',
     ownerName: 'Встроенный #3',
   },
   {
     scope: 'cipher',
-    code: 'STUDENT-PRO-CIPHER',
-    hash: 'f4857b37a8ea8fe02522d8849d99d59a05ed979aa67be2c3759d3e46d33b9364',
+    code: 'STUDENT-PRO-ECOL',
+    hash: '747e9b65cd86990bfcdeb5d2f11eebe38d4532dcd491c8a81fafe521838f9d3f',
     pairId: 'builtin-pro-4',
     ownerName: 'Встроенный PRO #4',
   },
   {
     scope: 'basement',
-    code: 'BASEMENT-PRO-EXP-77',
-    hash: '2dde03b66fef166308bf3ab5bc20bfc3ee030ec70454876eb7fe02074cf1e296',
+    code: 'STUDENT-PRO-ECOB',
+    hash: '2d88ddc18fbc66859da2449654fb472b874fe033c5e854c1a4636649a29cc1ef',
     pairId: 'builtin-pro-4',
     ownerName: 'Встроенный PRO #4',
   },
   {
     scope: 'cipher',
-    code: 'TEST-CIPHER',
-    hash: 'a8029bd5f35464b657cd0895c0b6baba8b04dd7da10d7cfd2051832c733a219f',
+    code: 'TEST-ECOL',
+    hash: 'b1f6a9728492cbfde43171a0f8e47c0c50b947f3b6bea75becf36ae67d914979',
     pairId: 'builtin-test-5',
     ownerName: 'Тестовый ключ #5',
   },
   {
     scope: 'basement',
-    code: 'TEST-BASEMENT',
-    hash: '9b5594d00f34a3f9dd13605dc10c43899e27c52f92d96af74e0d9783732c1e97',
+    code: 'TEST-ECOB',
+    hash: '39ba3237b071b96c9d5f14eb2f531e09bee90f534a2474eaf90ef7ccf6da02a0',
     pairId: 'builtin-test-5',
     ownerName: 'Тестовый ключ #5',
   },
 ];
 
 const STORAGE_KEYS: Record<LicenseScope, string> = {
-  cipher: 'teplofiz_lic_cipher_v1',
-  basement: 'teplofiz_lic_basement_v1',
+  cipher: 'ecology_lic_cipher_v1',
+  basement: 'ecology_lic_basement_v1',
 };
 
 const LOCK_STORAGE_KEYS: Record<LicenseScope, string> = {
-  cipher: 'teplofiz_lock_cipher_v1',
-  basement: 'teplofiz_lock_basement_v1',
+  cipher: 'ecology_lock_cipher_v1',
+  basement: 'ecology_lock_basement_v1',
 };
 
 /** Постоянное хранилище привязанных расчётов по хешу ключа (НЕ очищается при сбросе/выходе из ключа!) */
-const KEY_SNAPSHOTS_STORAGE_KEY = 'teplofiz_key_snapshots_v1';
+const KEY_SNAPSHOTS_STORAGE_KEY = 'ecology_key_snapshots_v1';
 
 /** Локальный реестр лицензий (резервный кэш / автономный режим админки) */
-const LOCAL_ADMIN_LICENSES_KEY = 'teplofiz_admin_local_licenses_v1';
+const LOCAL_ADMIN_LICENSES_KEY = 'ecology_admin_local_licenses_v1';
 
-const LICENSE_CHANGE_EVENT = 'teplofiz_license_changed';
+const LICENSE_CHANGE_EVENT = 'ecology_license_changed';
+
+/** Доменная соль приложения «Инженерная экология», исключающая совместимость ключей из других приложений */
+const ECOLOGY_KEY_DOMAIN_SALT = 'ECOLOGY:';
 
 /** Пароль скрытой вкладки администратора лицензий (чувствителен к регистру) */
 const ADMIN_PANEL_PASSWORD_PLAIN = 'Vl192837465';
@@ -306,7 +309,7 @@ export function generateLicenseKey(scope: LicenseScope): string {
     }
     return res;
   };
-  const prefix = scope === 'cipher' ? 'CIPH' : 'BASE';
+  const prefix = scope === 'cipher' ? 'ECOL' : 'ECOB';
   return `${prefix}-${randomGroup(4)}-${randomGroup(4)}-${randomGroup(4)}`;
 }
 
@@ -324,21 +327,22 @@ export function generatePairId(): string {
 }
 
 /**
- * Нормализация и вычисление SHA-256 хеша для введенного ключа
+ * Нормализация и вычисление доменно-изолированного SHA-256 хеша для введенного ключа «Инженерной экологии»
  */
 export async function hashLicenseKey(rawKey: string): Promise<string> {
   const normalized = rawKey.trim().toUpperCase();
+  const salted = `${ECOLOGY_KEY_DOMAIN_SALT}${normalized}`;
   if (typeof crypto !== 'undefined' && crypto.subtle) {
     const encoder = new TextEncoder();
-    const data = encoder.encode(normalized);
+    const data = encoder.encode(salted);
     const digestBuffer = await crypto.subtle.digest('SHA-256', data);
     const hashArray = Array.from(new Uint8Array(digestBuffer));
     return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 
   let h = 0;
-  for (let i = 0; i < normalized.length; i++) {
-    h = (Math.imul(31, h) + normalized.charCodeAt(i)) | 0;
+  for (let i = 0; i < salted.length; i++) {
+    h = (Math.imul(31, h) + salted.charCodeAt(i)) | 0;
   }
   return `fallback_${h}`;
 }

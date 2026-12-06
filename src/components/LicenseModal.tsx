@@ -350,8 +350,8 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
                   autoComplete="off"
                   placeholder={
                     activeScope === 'cipher'
-                      ? 'Например: CIPHER-DEMO-2026-X1'
-                      : 'Например: BASEMENT-DEMO-2026-B1'
+                      ? 'Например: ECOL-DEMO-2026-E1'
+                      : 'Например: ECOB-DEMO-2026-K1'
                   }
                   disabled={isSubmitting}
                   className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 pr-10 text-sm font-mono text-white placeholder-slate-600 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition"

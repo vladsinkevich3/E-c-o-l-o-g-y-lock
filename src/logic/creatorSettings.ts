@@ -37,9 +37,9 @@ export const DEFAULT_CREATOR_CONTACT: CreatorContactInfo = {
   university: 'Белорусский национальный технический университет',
 };
 
-const STORAGE_CONTACT_KEY = 'teplofiz_creator_contact_v1';
-const STORAGE_PRESETS_KEY = 'teplofiz_creator_presets_v1';
-const CONTACT_CHANGE_EVENT = 'teplofiz:creator-contact-changed';
+const STORAGE_CONTACT_KEY = 'ecology_creator_contact_v1';
+const STORAGE_PRESETS_KEY = 'ecology_creator_presets_v1';
+const CONTACT_CHANGE_EVENT = 'ecology:creator-contact-changed';
 const FIRESTORE_SETTINGS_COL = 'app_settings';
 const FIRESTORE_CREATOR_DOC_ID = 'creator_contact';
 

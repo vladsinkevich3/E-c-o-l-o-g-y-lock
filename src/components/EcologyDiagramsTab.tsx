@@ -1,7 +1,7 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * Вкладка 6: Сводная галерея векторных схем и инженерных графиков с экспортом SVG / PNG
+ * Вкладка 6: Сводная галерея векторных схем и инженерных графиков на белом фоне с экспортом SVG / PNG
  */
 
 import React, { useMemo } from 'react';
@@ -13,6 +13,7 @@ import {
   generateEconomicsChartSvg,
   generateKNo2ChartSvg,
   generateTransversePlanSvg,
+  generateWindRoseOnlySvg,
   generateWindRoseSzzSvg,
 } from './EcologyDiagrams';
 import { SvgDiagramFrame } from './SvgDiagramFrame';
@@ -26,12 +27,13 @@ export const EcologyDiagramsTab: React.FC<EcologyDiagramsTabProps> = ({
   calc,
   onExportExcel,
 }) => {
-  const roseSvg = useMemo(() => generateWindRoseSzzSvg(calc, 'dark'), [calc]);
-  const processSvg = useMemo(() => generateBoilerProcessSvg(calc, 'dark'), [calc]);
-  const kNo2Svg = useMemo(() => generateKNo2ChartSvg(calc, 'dark'), [calc]);
-  const axialSvg = useMemo(() => generateDispersionProfileSvg(calc, 'dark'), [calc]);
-  const transSvg = useMemo(() => generateTransversePlanSvg(calc, 'dark'), [calc]);
-  const econSvg = useMemo(() => generateEconomicsChartSvg(calc, 'dark'), [calc]);
+  const windOnlySvg = useMemo(() => generateWindRoseOnlySvg(calc, 'light'), [calc]);
+  const roseSzzSvg = useMemo(() => generateWindRoseSzzSvg(calc, 'light'), [calc]);
+  const processSvg = useMemo(() => generateBoilerProcessSvg(calc, 'light'), [calc]);
+  const kNo2Svg = useMemo(() => generateKNo2ChartSvg(calc, 'light'), [calc]);
+  const axialSvg = useMemo(() => generateDispersionProfileSvg(calc, 'light'), [calc]);
+  const transSvg = useMemo(() => generateTransversePlanSvg(calc, 'light'), [calc]);
+  const econSvg = useMemo(() => generateEconomicsChartSvg(calc, 'light'), [calc]);
 
   return (
     <div className="space-y-6">
@@ -39,10 +41,10 @@ export const EcologyDiagramsTab: React.FC<EcologyDiagramsTabProps> = ({
         <div>
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <LineChart className="w-5 h-5 text-sky-400" />
-            <span>Графическая часть курсовой работы (6 инженерных чертежей и графиков)</span>
+            <span>Графическая часть курсовой работы (7 чертежей и графиков на белом фоне)</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Все схемы автоматически перестраиваются при изменении расчёта и встраиваются в Word/PDF отчёты в векторном и HD PNG качестве.
+            Все схемы выполнены на белом фоне, учитывают снос факела на противоположные румбы и встраиваются в Word/PDF отчёты.
           </p>
         </div>
         <button
@@ -57,45 +59,55 @@ export const EcologyDiagramsTab: React.FC<EcologyDiagramsTabProps> = ({
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <SvgDiagramFrame
-          title="Рис. 1. Роза ветров и границы СЗЗ (8 румбов)"
-          subtitle={`г. ${calc.city.name} · Категория ${calc.section5.hazardCategory} · Макс. СЗЗ = ${calc.section5.szzMax.toFixed(0)} м`}
-          svg={roseSvg}
-          fileName={`ris1_wind_rose_szz_${calc.city.id}`}
+          title="Рис. 1. Роза ветров района строительства (Pветра, %)"
+          subtitle={`г. ${calc.city.name} · Показывает, откуда дует ветер (сумма = ${calc.windRoseSum.toFixed(1)}%)`}
+          svg={windOnlySvg}
+          fileName={`ris1_wind_rose_${calc.city.id}`}
+          pngHeight={440}
         />
 
         <SvgDiagramFrame
-          title="Рис. 2. Принципиальная схема газоочистки котельной"
+          title="Рис. 2. Границы СЗЗ по противоположным румбам"
+          subtitle={`Категория ${calc.section5.hazardCategory} · Базовая l₀ = ${calc.section5.l0} м · Макс. СЗЗ = ${calc.section5.szzMax.toFixed(0)} м`}
+          svg={roseSzzSvg}
+          fileName={`ris2_szz_contour_${calc.city.id}`}
+          pngWidth={1440}
+          pngHeight={920}
+        />
+
+        <SvgDiagramFrame
+          title="Рис. 3. Принципиальная схема газоочистки котельной"
           subtitle={`${calc.fuel.mark} · ${calc.collector.shortName} (ηз = ${(calc.collector.etaAsh * 100).toFixed(0)}%) · Труба H = ${calc.inputs.stackHeight} м`}
           svg={processSvg}
-          fileName={`ris2_boiler_process_${calc.city.id}`}
+          fileName={`ris3_boiler_process_${calc.city.id}`}
         />
 
         <SvgDiagramFrame
-          title="Рис. 3. Кривые удельного выделения NO₂ (рис. 6.2 Хрусталёва)"
+          title="Рис. 4. Кривые удельного выделения NO₂ (рис. 6.2 Хрусталёва)"
           subtitle={`Qp = ${calc.section3.Q_p_MW.toFixed(2)} МВт → K_NO₂ = ${calc.section3.K_NO2.toFixed(3)} кг/ГДж`}
           svg={kNo2Svg}
-          fileName={`ris3_k_no2_chart_${calc.city.id}`}
+          fileName={`ris4_k_no2_chart_${calc.city.id}`}
         />
 
         <SvgDiagramFrame
-          title="Рис. 4. Осевой профиль рассеивания Cx(x) по ОНД-86"
+          title="Рис. 5. Осевой профиль рассеивания Cx(x) по ОНД-86"
           subtitle={`Xм = ${calc.section5.X_m.toFixed(1)} м · Cм+Cф = ${calc.section5.C_m_withBg.toFixed(4)} мг/м³`}
           svg={axialSvg}
-          fileName={`ris4_ond86_axial_${calc.city.id}`}
+          fileName={`ris5_ond86_axial_${calc.city.id}`}
         />
 
         <SvgDiagramFrame
-          title="Рис. 5. Ситуационный план и поперечный профиль Cy(y)"
+          title="Рис. 6. Ситуационный план и поперечный профиль Cy(y)"
           subtitle={`Контрольная точка (${calc.inputs.controlPointX}; ${calc.inputs.controlPointY}) · Cдейств = ${calc.section5.C_actual.toFixed(4)} мг/м³`}
           svg={transSvg}
-          fileName={`ris5_ond86_plan_cy_${calc.city.id}`}
+          fileName={`ris6_ond86_plan_cy_${calc.city.id}`}
         />
 
         <SvgDiagramFrame
-          title="Рис. 6. Сравнение сценариев очистки и эффекта Эх"
+          title="Рис. 7. Сравнение вариантов газоочистки и эффекта Эх"
           subtitle={`Эх принятого варианта = ${calc.section7.E_h.toFixed(1)} у.е./год`}
           svg={econSvg}
-          fileName={`ris6_economics_scenarios_${calc.city.id}`}
+          fileName={`ris7_economics_scenarios_${calc.city.id}`}
         />
       </div>
     </div>

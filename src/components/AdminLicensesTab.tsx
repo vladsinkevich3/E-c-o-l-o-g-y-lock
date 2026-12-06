@@ -85,7 +85,7 @@ import {
   formatCipherString,
 } from '../logic/decodeCipher';
 import { calculateCoursework } from '../logic/calculations';
-import { CITIES_DATA } from '../data/climate';
+import { getAllCitiesMap } from '../data/climate';
 import {
   FUELS_CATALOG,
   FURNACES_CATALOG,
@@ -99,7 +99,7 @@ import {
 } from './EconomicsCalculator';
 import { AdminCreatorContactCard } from './AdminCreatorContactCard';
 
-const ADMIN_SESSION_KEY = 'teplofiz_admin_unlocked_v1';
+const ADMIN_SESSION_KEY = 'ecology_admin_unlocked_v1';
 
 export interface AdminWorkspaceEditRequest {
   ownerName: string;
@@ -781,7 +781,8 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
   }, [editingRecord, editingCipher, editingBasementOv]);
 
   const editorFilteredCities = useMemo(() => {
-    const all = Object.values(CITIES_DATA);
+    const citiesMap = getAllCitiesMap();
+    const all = Object.values(citiesMap);
     const q = editingCitySearch.trim().toLowerCase();
     if (!q) return all;
     const matched = all.filter(
@@ -790,8 +791,8 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
         c.name.toLowerCase().includes(q) ||
         c.region.toLowerCase().includes(q)
     );
-    if (!matched.some((c) => c.id === editingCipher.cityCode) && CITIES_DATA[editingCipher.cityCode]) {
-      return [CITIES_DATA[editingCipher.cityCode], ...matched];
+    if (!matched.some((c) => c.id === editingCipher.cityCode) && citiesMap[editingCipher.cityCode]) {
+      return [citiesMap[editingCipher.cityCode], ...matched];
     }
     return matched;
   }, [editingCitySearch, editingCipher.cityCode]);
@@ -2053,8 +2054,17 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
                         value={editingCipher.cityCode}
                         onChange={(e) => {
                           const code = e.target.value;
+                          const chosen = getAllCitiesMap()[code];
                           setEditingCipher((prev) => {
-                            const next = { ...prev, cityCode: code };
+                            const next: DecodedCipher = {
+                              ...prev,
+                              cityCode: code,
+                              overrides: chosen?.isCustom
+                                ? { ...(prev.overrides || {}), customCityData: chosen }
+                                : prev.overrides
+                                ? { ...prev.overrides, customCityData: undefined }
+                                : undefined,
+                            };
                             next.rawCipher = formatCipherString(next);
                             return next;
                           });

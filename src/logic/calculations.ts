@@ -9,10 +9,12 @@ import {
   CITIES_DATA,
   DEFAULT_CITY_ID,
   EcologyCityData,
+  OPPOSITE_DIRECTION,
   WIND_DIRECTION_LABELS,
   WIND_DIRECTION_ORDER,
   WindDirection,
   WindRose,
+  getAllCitiesMap,
 } from '../data/climate';
 import {
   AshCollectorSpec,
@@ -73,9 +75,11 @@ export interface SummationGroup7Result {
 }
 
 export interface SzzRhombItem {
-  direction: WindDirection;
+  direction: WindDirection; // Направление откладываемой границы СЗЗ (куда дует ветер / снос факела)
   label: string;
-  P_percent: number;
+  windSourceDirection: WindDirection; // Противоположный румб (откуда дует ветер по розе ветров)
+  windSourceLabel: string;
+  P_percent: number; // Повторяемость ветра противоположного румба, %
   P0_percent: number;
   l0: number;
   l_p: number;
@@ -240,6 +244,8 @@ export interface FullCourseworkCalculation {
     gamma: number;
     delta: number;
     zoneName: string;
+    phi: number; // Температурная поправка φ = 1 + Δt / 75
+    fDamage: number; // Поправка на рассеивание примесей f = 100 / (100 + φ · H)
     fSolid: number;
     fGas: number;
     penaltyMultiplier: number;
@@ -321,17 +327,11 @@ function computeNCoef(v_m: number, f: number): number {
   return 4.4 * v_m;
 }
 
-function computeS1(xRatio: number, F: number): number {
+function computeS1(xRatio: number, _F?: number): number {
   if (xRatio <= 1) {
     return 3 * xRatio ** 4 - 8 * xRatio ** 3 + 6 * xRatio ** 2;
   }
-  if (xRatio <= 8) {
-    return 1.13 / (0.13 * xRatio ** 2 + 1);
-  }
-  if (F <= 1.5) {
-    return xRatio / (3.58 * xRatio ** 2 - 35.2 * xRatio + 120);
-  }
-  return 1 / (0.1 * xRatio ** 2 + 2.47 * xRatio - 17.8);
+  return 1.13 / (0.13 * xRatio ** 2 + 1);
 }
 
 function computeS2(ty: number): number {
@@ -341,7 +341,7 @@ function computeS2(ty: number): number {
 function computeUm(v_m: number, f: number): number {
   if (v_m <= 0.5) return 0.5;
   if (v_m <= 2.0) return v_m;
-  return v_m * (1 + 0.12 * Math.sqrt(Math.max(0, f)));
+  return v_m * (1 + 0.12 * Math.pow(Math.max(0, f), 1 / 12));
 }
 
 function computeDCoef(v_m: number, f: number): number {
@@ -349,7 +349,7 @@ function computeDCoef(v_m: number, f: number): number {
     return 2.48 * (1 + 0.28 * Math.cbrt(Math.max(0, f)));
   }
   if (v_m <= 2.0) {
-    return 4.95 * v_m * (1 + 0.28 * Math.cbrt(Math.max(0, f)));
+    return 4.95 * (1 + 0.28 * Math.cbrt(Math.max(0, f)));
   }
   return 7 * Math.sqrt(v_m) * (1 + 0.28 * Math.cbrt(Math.max(0, f)));
 }
@@ -359,7 +359,9 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
   const econOv = ov.economicsOverrides || {};
 
   // 1. Город и климат
-  const baseCity = CITIES_DATA[cipher.cityCode] ?? CITIES_DATA[DEFAULT_CITY_ID];
+  const allCities = getAllCitiesMap();
+  const baseCity =
+    allCities[cipher.cityCode] ?? ov.customCityData ?? CITIES_DATA[DEFAULT_CITY_ID];
   const windRose: WindRose = { ...baseCity.windRose, ...(ov.windRoseOverride || {}) };
   const windRoseSum = WIND_DIRECTION_ORDER.reduce((acc, dir) => acc + (windRose[dir] || 0), 0);
 
@@ -645,12 +647,18 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
 
   const P0_percent = 12.5;
   const szzRose: SzzRhombItem[] = WIND_DIRECTION_ORDER.map((dir) => {
-    const P_percent = windRose[dir] ?? P0_percent;
+    // Повторяемость розы ветров показывает, ОТКУДА дует ветер,
+    // поэтому санитарно-защитную зону откладываем на ПРОТИВОПОЛОЖНЫЙ румб (куда сносится факел).
+    const windSourceDirection = OPPOSITE_DIRECTION[dir];
+    const windSourceLabel = WIND_DIRECTION_LABELS[windSourceDirection];
+    const P_percent = windRose[windSourceDirection] ?? P0_percent;
     const l_p = l0 * (P_percent / P0_percent);
     const l_adopted = Math.max(l0, l_p);
     return {
       direction: dir,
       label: WIND_DIRECTION_LABELS[dir],
+      windSourceDirection,
+      windSourceLabel,
       P_percent,
       P0_percent,
       l0,
@@ -733,8 +741,11 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
     TERRITORY_ZONES.find((z) => z.id === econOv.zoneId) ??
     TERRITORY_ZONES.find((z) => Math.abs(z.delta - delta) < 0.05) ??
     TERRITORY_ZONES[0];
-  const fSolid = econOv.fSolid ?? 10;
-  const fGas = econOv.fGas ?? 3.78;
+  const phi = 1 + deltaT / 75;
+  const computedFDamage = 100 / (100 + phi * stackHeight);
+  const fDamage = econOv.fDamageOverride ?? computedFDamage;
+  const fSolid = econOv.fSolid ?? fDamage;
+  const fGas = econOv.fGas ?? fDamage;
   const penaltyMultiplier = econOv.penaltyMultiplier ?? 15;
 
   const econRows: EconomicPollutantRow[] = pollutants.map((p) => {
@@ -1084,6 +1095,8 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
       gamma,
       delta,
       zoneName: zonePreset.name,
+      phi,
+      fDamage,
       fSolid,
       fGas,
       penaltyMultiplier,

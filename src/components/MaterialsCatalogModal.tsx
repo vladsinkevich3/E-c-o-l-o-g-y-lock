@@ -4,8 +4,8 @@
  * Нормативный справочник Б. М. Хрусталёва (Глава VI), ОНД-86 и СНиП 23-01-99*
  */
 
-import React, { useMemo, useState } from 'react';
-import { X, Search, BookOpen } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { X, Search, BookOpen, Plus, Pencil, Trash2 } from 'lucide-react';
 import {
   COLLECTORS_CATALOG,
   FUELS_CATALOG,
@@ -13,7 +13,15 @@ import {
   POLLUTANTS_STANDARDS,
   TERRITORY_ZONES,
 } from '../data/ecologyCatalog';
-import { CITIES_DATA, WIND_DIRECTION_LABELS, WIND_DIRECTION_ORDER } from '../data/climate';
+import {
+  EcologyCityData,
+  WIND_DIRECTION_LABELS,
+  WIND_DIRECTION_ORDER,
+  deleteCustomCity,
+  getAllCitiesMap,
+  subscribeCustomCities,
+} from '../data/climate';
+import { CustomCityModal } from './CustomCityModal';
 
 interface MaterialsCatalogModalProps {
   isOpen: boolean;
@@ -36,6 +44,14 @@ export const MaterialsCatalogModal: React.FC<MaterialsCatalogModalProps> = ({
 }) => {
   const [tab, setTab] = useState<CatalogTab>('fuels');
   const [search, setSearch] = useState('');
+  const [citiesMap, setCitiesMap] = useState<Record<string, EcologyCityData>>(() => getAllCitiesMap());
+  const [isCityModalOpen, setIsCityModalOpen] = useState(false);
+  const [editingCity, setEditingCity] = useState<EcologyCityData | null>(null);
+
+  useEffect(() => {
+    setCitiesMap(getAllCitiesMap());
+    return subscribeCustomCities(() => setCitiesMap(getAllCitiesMap()));
+  }, []);
 
   const fuels = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -50,14 +66,18 @@ export const MaterialsCatalogModal: React.FC<MaterialsCatalogModalProps> = ({
 
   const cities = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return Object.values(CITIES_DATA).filter(
+    const list = Object.values(citiesMap).sort((a, b) => {
+      if (Boolean(a.isCustom) !== Boolean(b.isCustom)) return a.isCustom ? -1 : 1;
+      return a.name.localeCompare(b.name, 'ru');
+    });
+    return list.filter(
       (c) =>
         !q ||
         c.name.toLowerCase().includes(q) ||
         c.id.toLowerCase().includes(q) ||
         c.region.toLowerCase().includes(q)
     );
-  }, [search]);
+  }, [citiesMap, search]);
 
   if (!isOpen) return null;
 
@@ -96,7 +116,7 @@ export const MaterialsCatalogModal: React.FC<MaterialsCatalogModalProps> = ({
               { id: 'furnaces' as const, label: `Топки (табл. 6.13–6.14 · ${Object.keys(FURNACES_CATALOG).length})` },
               { id: 'collectors' as const, label: `Золоуловители (табл. 6.10 · ${Object.keys(COLLECTORS_CATALOG).length})` },
               { id: 'pollutants' as const, label: 'ПДК, КОП и налоги (табл. 6.15, 6.17, 6.18)' },
-              { id: 'cities' as const, label: `Города и роза ветров (${Object.keys(CITIES_DATA).length})` },
+              { id: 'cities' as const, label: `Города и роза ветров (${Object.keys(citiesMap).length})` },
             ].map((t) => (
               <button
                 key={t.id}
@@ -288,44 +308,101 @@ export const MaterialsCatalogModal: React.FC<MaterialsCatalogModalProps> = ({
           )}
 
           {tab === 'cities' && (
-            <table className="w-full text-xs text-left border-collapse">
-              <thead className="sticky top-0 bg-slate-950 text-slate-300 border-b border-slate-800">
-                <tr>
-                  <th className="py-2.5 px-3">Код</th>
-                  <th className="py-2.5 px-3">Город / Регион</th>
-                  <th className="py-2.5 px-2 text-right">A</th>
-                  <th className="py-2.5 px-2 text-right">tв, °C</th>
-                  <th className="py-2.5 px-2 text-right">uср, м/с</th>
-                  {WIND_DIRECTION_ORDER.map((dir) => (
-                    <th key={dir} className="py-2.5 px-2 text-right">
-                      {WIND_DIRECTION_LABELS[dir]}%
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/70">
-                {cities.map((c) => {
-                  const isActive = c.id === activeCityCode;
-                  return (
-                    <tr key={c.id} className={isActive ? 'bg-emerald-950/30' : 'hover:bg-slate-800/40'}>
-                      <td className="py-2 px-3 font-mono font-bold text-amber-300">{c.id}</td>
-                      <td className="py-2 px-3">
-                        <div className="font-medium text-white">{c.name}</div>
-                        <div className="text-[10px] text-slate-500">{c.region}</div>
-                      </td>
-                      <td className="py-2 px-2 text-right font-mono text-sky-300">{c.A}</td>
-                      <td className="py-2 px-2 text-right font-mono text-amber-200">{c.t_v}</td>
-                      <td className="py-2 px-2 text-right font-mono text-slate-300">{c.u_avg}</td>
-                      {WIND_DIRECTION_ORDER.map((dir) => (
-                        <td key={dir} className="py-2 px-2 text-right font-mono text-slate-300">
-                          {c.windRose[dir]}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs text-slate-400">
+                  Показано городов: <span className="text-white font-semibold">{cities.length}</span> (в т.ч. пользовательских:{' '}
+                  <span className="text-emerald-300 font-semibold">
+                    {cities.filter((c) => c.isCustom).length}
+                  </span>
+                  )
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCity(null);
+                    setIsCityModalOpen(true);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Добавить свой город</span>
+                </button>
+              </div>
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="sticky top-0 bg-slate-950 text-slate-300 border-b border-slate-800">
+                  <tr>
+                    <th className="py-2.5 px-3">Код</th>
+                    <th className="py-2.5 px-3">Город / Регион</th>
+                    <th className="py-2.5 px-2 text-right">A</th>
+                    <th className="py-2.5 px-2 text-right">tв, °C</th>
+                    <th className="py-2.5 px-2 text-right">uср, м/с</th>
+                    {WIND_DIRECTION_ORDER.map((dir) => (
+                      <th key={dir} className="py-2.5 px-2 text-right">
+                        {WIND_DIRECTION_LABELS[dir]}%
+                      </th>
+                    ))}
+                    <th className="py-2.5 px-2 text-right">Действия</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {cities.map((c) => {
+                    const isActive = c.id === activeCityCode;
+                    return (
+                      <tr key={c.id} className={isActive ? 'bg-emerald-950/30' : 'hover:bg-slate-800/40'}>
+                        <td className="py-2 px-3 font-mono font-bold text-amber-300">{c.id}</td>
+                        <td className="py-2 px-3">
+                          <div className="font-medium text-white flex items-center gap-1.5">
+                            <span>{c.name}</span>
+                            {c.isCustom && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px]">
+                                свой
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-500">{c.region}</div>
                         </td>
-                      ))}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        <td className="py-2 px-2 text-right font-mono text-sky-300">{c.A}</td>
+                        <td className="py-2 px-2 text-right font-mono text-amber-200">{c.t_v}</td>
+                        <td className="py-2 px-2 text-right font-mono text-slate-300">{c.u_avg}</td>
+                        {WIND_DIRECTION_ORDER.map((dir) => (
+                          <td key={dir} className="py-2 px-2 text-right font-mono text-slate-300">
+                            {c.windRose[dir]}
+                          </td>
+                        ))}
+                        <td className="py-2 px-2 text-right">
+                          {c.isCustom ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCity(c);
+                                  setIsCityModalOpen(true);
+                                }}
+                                className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 cursor-pointer"
+                                title="Редактировать"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteCustomCity(c.id)}
+                                className="p-1 rounded bg-slate-800 hover:bg-rose-950 text-rose-300 cursor-pointer"
+                                title="Удалить"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[10px] text-slate-600">СНиП</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
 
@@ -340,6 +417,16 @@ export const MaterialsCatalogModal: React.FC<MaterialsCatalogModalProps> = ({
           </button>
         </div>
       </div>
+
+      <CustomCityModal
+        isOpen={isCityModalOpen}
+        onClose={() => {
+          setIsCityModalOpen(false);
+          setEditingCity(null);
+        }}
+        editingCity={editingCity}
+        onSaved={() => setCitiesMap(getAllCitiesMap())}
+      />
     </div>
   );
 };

@@ -173,7 +173,7 @@ export const LocalModeModal: React.FC<LocalModeModalProps> = ({ isOpen, onClose 
             </p>
             <div className="bg-black/60 border border-slate-800 rounded-lg p-3 font-mono text-xs text-emerald-400 space-y-1.5 overflow-x-auto">
               <div className="text-slate-500"># 1. Клонирование или открытие папки с проектом</div>
-              <div>cd teplofizika-bntu</div>
+              <div>cd ecology-bntu</div>
               <div className="text-slate-500"># 2. Установка зависимостей (один раз)</div>
               <div>npm install</div>
               <div className="text-slate-500"># 3. Запуск локального сервера (доступен по http://localhost:3000)</div>

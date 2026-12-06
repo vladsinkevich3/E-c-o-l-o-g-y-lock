@@ -4,7 +4,7 @@
  * Раздел 1: Исходные данные задания, климатология города, роза ветров, топливо, топка, труба и фиксация варианта
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Flame,
   Wind,
@@ -22,6 +22,9 @@ import {
   KeyRound,
   Factory,
   User,
+  Plus,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import {
   DecodedCipher,
@@ -32,10 +35,16 @@ import {
 } from '../logic/decodeCipher';
 import { FullCourseworkCalculation } from '../logic/calculations';
 import {
-  CITIES_DATA,
+  DEFAULT_CITY_ID,
+  EcologyCityData,
   WIND_DIRECTION_LABELS,
   WIND_DIRECTION_ORDER,
   WindDirection,
+  deleteCustomCity,
+  getAllCitiesMap,
+  getCityById,
+  normalizeWindRose,
+  subscribeCustomCities,
 } from '../data/climate';
 import {
   COLLECTORS_CATALOG,
@@ -44,6 +53,7 @@ import {
 } from '../data/ecologyCatalog';
 import { PRESET_PROJECTS } from '../db/projectsDb';
 import { NumericInput } from './NumericInput';
+import { CustomCityModal } from './CustomCityModal';
 
 interface TaskCipherInputProps {
   cipher: DecodedCipher;
@@ -87,8 +97,18 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
 
   const [cipherInputText, setCipherInputText] = useState(activeCipher.rawCipher);
   const [citySearch, setCitySearch] = useState('');
+  const [citiesMap, setCitiesMap] = useState<Record<string, EcologyCityData>>(() => getAllCitiesMap());
+  const [isCityModalOpen, setIsCityModalOpen] = useState(false);
+  const [editingCustomCity, setEditingCustomCity] = useState<EcologyCityData | null>(null);
 
-  const selectedCity = CITIES_DATA[activeCipher.cityCode] ?? CITIES_DATA['ХАБ'];
+  useEffect(() => {
+    setCitiesMap(getAllCitiesMap());
+    return subscribeCustomCities(() => {
+      setCitiesMap(getAllCitiesMap());
+    });
+  }, []);
+
+  const selectedCity = getCityById(activeCipher.cityCode, activeCipher.overrides?.customCityData);
   const selectedFuel = FUELS_CATALOG[activeCipher.wallCode] ?? FUELS_CATALOG.gorlovsky_dm;
   const selectedFurnace = FURNACES_CATALOG[activeCipher.roofCode] ?? FURNACES_CATALOG.pneumo_grate;
   const selectedCollector =
@@ -101,12 +121,29 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
 
   const filteredCities = useMemo(() => {
     const q = citySearch.trim().toLowerCase();
-    const list = Object.values(CITIES_DATA);
-    if (!q) return list;
-    return list.filter(
-      (c) => c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q) || c.region.toLowerCase().includes(q)
-    );
-  }, [citySearch]);
+    const list = Object.values(citiesMap);
+    const matched = !q
+      ? list
+      : list.filter(
+          (c) =>
+            c.name.toLowerCase().includes(q) ||
+            c.id.toLowerCase().includes(q) ||
+            c.region.toLowerCase().includes(q)
+        );
+    if (selectedCity && !matched.some((c) => c.id === selectedCity.id)) {
+      return [selectedCity, ...matched];
+    }
+    return matched;
+  }, [citiesMap, citySearch, selectedCity]);
+
+  const customCitiesList = useMemo(
+    () => filteredCities.filter((c) => c.isCustom),
+    [filteredCities]
+  );
+  const builtinCitiesList = useMemo(
+    () => filteredCities.filter((c) => !c.isCustom),
+    [filteredCities]
+  );
 
   const updateDraft = (updater: (prev: DecodedCipher) => DecodedCipher) => {
     if (!isCipherLicensed) {
@@ -316,14 +353,73 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Блок А: Город и климатология */}
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <MapPin className="w-4 h-4 text-emerald-400" />
-              <span>1. Район строительства и климатология (СНиП / ОНД-86)</span>
+              <span>1. Район строительства и климатология ({Object.keys(citiesMap).length} гор.)</span>
             </h3>
-            <span className="text-[11px] font-mono text-emerald-300 bg-emerald-950/60 border border-emerald-700/40 px-2 py-0.5 rounded">
-              {selectedCity.id}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-mono text-emerald-300 bg-emerald-950/60 border border-emerald-700/40 px-2 py-0.5 rounded">
+                {selectedCity.id}
+                {selectedCity.isCustom ? ' · свой' : ''}
+              </span>
+              {selectedCity.isCustom && !isCipherLocked && isCipherLicensed && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCustomCity(selectedCity);
+                      setIsCityModalOpen(true);
+                    }}
+                    className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 cursor-pointer"
+                    title="Редактировать параметры этого пользовательского города"
+                  >
+                    <Pencil className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      deleteCustomCity(selectedCity.id);
+                      updateDraft((prev) => ({
+                        ...prev,
+                        cityCode: DEFAULT_CITY_ID,
+                        overrides: {
+                          ...(prev.overrides || {}),
+                          customCityData: undefined,
+                          cityA: undefined,
+                          cityTv: undefined,
+                          cityUavg: undefined,
+                          cityEtaP: undefined,
+                          windRoseOverride: undefined,
+                        },
+                      }));
+                    }}
+                    className="p-1 rounded bg-slate-800 hover:bg-rose-950 text-rose-300 border border-slate-700 cursor-pointer"
+                    title="Удалить пользовательский город"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isCipherLicensed) {
+                    onRequireCipherLicense('Для добавления своего города активируйте 1-й ключ доступа.');
+                    return;
+                  }
+                  setEditingCustomCity(null);
+                  setIsCityModalOpen(true);
+                }}
+                disabled={isCipherLocked}
+                data-testid="add-custom-city-btn"
+                className="px-2 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[11px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                title="Добавить свой город в справочник"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Свой город</span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -334,7 +430,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   type="text"
                   value={citySearch}
                   onChange={(e) => setCitySearch(e.target.value)}
-                  placeholder="Фильтр города..."
+                  placeholder="Поиск города, региона или кода..."
                   className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                 />
                 <select
@@ -342,11 +438,13 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   disabled={isCipherLocked || !isCipherLicensed}
                   onChange={(e) => {
                     const nextCode = e.target.value;
+                    const chosen = getCityById(nextCode);
                     updateDraft((prev) => ({
                       ...prev,
                       cityCode: nextCode,
                       overrides: {
                         ...(prev.overrides || {}),
+                        customCityData: chosen.isCustom ? chosen : undefined,
                         cityA: undefined,
                         cityTv: undefined,
                         cityUavg: undefined,
@@ -357,11 +455,22 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   }}
                   className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 disabled:opacity-60"
                 >
-                  {filteredCities.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      г. {c.name} (A={c.A}, tв={c.t_v}°C)
-                    </option>
-                  ))}
+                  {customCitiesList.length > 0 && (
+                    <optgroup label={`Пользовательские города (${customCitiesList.length})`}>
+                      {customCitiesList.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          ★ г. {c.name} (A={c.A}, tв={c.t_v}°C)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label={`Справочник СНиП / ОНД-86 (${builtinCitiesList.length})`}>
+                    {builtinCitiesList.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        г. {c.name} (A={c.A}, tв={c.t_v}°C)
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </div>
             </div>
@@ -417,18 +526,29 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
 
           {/* Роза ветров по 8 румбам */}
           <div className="pt-2 border-t border-slate-800 space-y-2">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-slate-200 flex items-center gap-1.5">
                 <Wind className="w-3.5 h-3.5 text-sky-400" />
                 <span>Роза ветров по 8 румбам, % (ср. P₀ = 12.5%)</span>
               </span>
-              <span
-                className={`font-mono font-bold ${
-                  Math.abs(roseSum - 100) <= 0.5 ? 'text-emerald-400' : 'text-rose-400'
-                }`}
-              >
-                Σ = {roseSum.toFixed(1)}%
-              </span>
+              <div className="flex items-center gap-2">
+                {Math.abs(roseSum - 100) > 0.2 && isCipherLicensed && (
+                  <button
+                    type="button"
+                    onClick={() => patchOverrides({ windRoseOverride: normalizeWindRose(currentRose) })}
+                    className="px-2 py-0.5 rounded bg-sky-600/20 hover:bg-sky-600/35 text-sky-300 border border-sky-500/40 text-[10px] font-semibold cursor-pointer"
+                  >
+                    Нормировать до 100%
+                  </button>
+                )}
+                <span
+                  className={`font-mono font-bold ${
+                    Math.abs(roseSum - 100) <= 0.5 ? 'text-emerald-400' : 'text-rose-400'
+                  }`}
+                >
+                  Σ = {roseSum.toFixed(1)}%
+                </span>
+              </div>
             </div>
             <div className="grid grid-cols-4 gap-2">
               {WIND_DIRECTION_ORDER.map((dir) => (
@@ -914,6 +1034,34 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
           </div>
         </div>
       </div>
+
+      <CustomCityModal
+        isOpen={isCityModalOpen}
+        onClose={() => {
+          setIsCityModalOpen(false);
+          setEditingCustomCity(null);
+        }}
+        editingCity={editingCustomCity}
+        templateCity={selectedCity}
+        onSaved={(savedCity) => {
+          setCitiesMap(getAllCitiesMap());
+          if (!isCipherLocked && isCipherLicensed) {
+            updateDraft((prev) => ({
+              ...prev,
+              cityCode: savedCity.id,
+              overrides: {
+                ...(prev.overrides || {}),
+                customCityData: savedCity,
+                cityA: undefined,
+                cityTv: undefined,
+                cityUavg: undefined,
+                cityEtaP: undefined,
+                windRoseOverride: undefined,
+              },
+            }));
+          }
+        }}
+      />
     </div>
   );
 };

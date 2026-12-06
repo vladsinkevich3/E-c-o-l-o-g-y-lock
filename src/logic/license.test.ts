@@ -77,13 +77,13 @@ function installMemoryLocalStorage() {
   return store;
 }
 
-test('Модуль лицензирования: проверка SHA-256 хешей для ключей cipher', async () => {
+test('Модуль лицензирования: проверка SHA-256 хешей для ключей cipher (ECOL)', async () => {
   const cipherKeys = [
-    'CIPHER-DEMO-2026-X1',
-    'BNTU-CIPHER-PASS-7K',
-    'CALC-MASTER-BY-99',
-    'STUDENT-PRO-CIPHER',
-    'TEST-CIPHER',
+    'ECOL-DEMO-2026-E1',
+    'BNTU-ECOL-PASS-7E',
+    'ECOL-MASTER-BY-99',
+    'STUDENT-PRO-ECOL',
+    'TEST-ECOL',
   ];
 
   for (const key of cipherKeys) {
@@ -99,13 +99,13 @@ test('Модуль лицензирования: проверка SHA-256 хеш
   }
 });
 
-test('Модуль лицензирования: проверка SHA-256 хешей для ключей basement', async () => {
+test('Модуль лицензирования: проверка SHA-256 хешей для ключей basement (ECOB)', async () => {
   const basementKeys = [
-    'BASEMENT-DEMO-2026-B1',
-    'BNTU-BASEMENT-PASS-8Z',
-    'CELLAR-THERMAL-KEY-3',
-    'BASEMENT-PRO-EXP-77',
-    'TEST-BASEMENT',
+    'ECOB-DEMO-2026-K1',
+    'BNTU-ECOB-PASS-8K',
+    'ECOB-ECON-KEY-3',
+    'STUDENT-PRO-ECOB',
+    'TEST-ECOB',
   ];
 
   for (const key of basementKeys) {
@@ -121,14 +121,40 @@ test('Модуль лицензирования: проверка SHA-256 хеш
   }
 });
 
-test('Модуль лицензирования: нормализация ключей (регистр и пробелы)', async () => {
-  const variations = [
-    '  cipher-demo-2026-x1  ',
+test('Изоляция: ключи от приложения «Теплофизика» не принимаются в «Инженерной экологии»', async () => {
+  installMemoryLocalStorage();
+  const teplofizikaKeys = [
     'CIPHER-DEMO-2026-X1',
-    'Cipher-Demo-2026-X1',
+    'BASEMENT-DEMO-2026-B1',
+    'BNTU-CIPHER-PASS-7K',
+    'BNTU-BASEMENT-PASS-8Z',
+    'CALC-MASTER-BY-99',
+    'CELLAR-THERMAL-KEY-3',
+    'STUDENT-PRO-CIPHER',
+    'BASEMENT-PRO-EXP-77',
+    'TEST-CIPHER',
+    'TEST-BASEMENT',
   ];
 
-  const expected = await hashLicenseKey('CIPHER-DEMO-2026-X1');
+  for (const oldKey of teplofizikaKeys) {
+    const h = await hashLicenseKey(oldKey);
+    assert.ok(!VALID_HASHES.cipher.has(h), `Старый ключ ${oldKey} не должен подходить к cipher`);
+    assert.ok(!VALID_HASHES.basement.has(h), `Старый ключ ${oldKey} не должен подходить к basement`);
+    const resCipher = await activateLicense('cipher', oldKey);
+    const resBasement = await activateLicense('basement', oldKey);
+    assert.equal(resCipher.success, false);
+    assert.equal(resBasement.success, false);
+  }
+});
+
+test('Модуль лицензирования: нормализация ключей (регистр и пробелы)', async () => {
+  const variations = [
+    '  ecol-demo-2026-e1  ',
+    'ECOL-DEMO-2026-E1',
+    'Ecol-Demo-2026-E1',
+  ];
+
+  const expected = await hashLicenseKey('ECOL-DEMO-2026-E1');
   for (const v of variations) {
     const h = await hashLicenseKey(v);
     assert.equal(h, expected, `Хеш вариации "${v}" должен совпадать с эталонным`);
@@ -142,7 +168,7 @@ test('Модуль лицензирования: отклонение невер
     'RANDOM_STRING',
     '',
     '   ',
-    'CIPHER-WRONG-TOKEN',
+    'ECOL-WRONG-TOKEN',
   ];
 
   for (const key of invalidKeys) {
@@ -152,19 +178,19 @@ test('Модуль лицензирования: отклонение невер
   }
 });
 
-test('Повторная активация ключа восстанавливает ранее зафиксированный шифр и подвал', async () => {
+test('Повторная активация ключа восстанавливает ранее зафиксированный шифр и экономику', async () => {
   installMemoryLocalStorage();
 
   // 1. Первая активация cipher + фиксация пользовательского шифра
-  const first = await activateLicense('cipher', 'TEST-CIPHER');
+  const first = await activateLicense('cipher', 'TEST-ECOL');
   assert.equal(first.success, true);
   assert.equal(first.locked, false);
 
   const customCipher = {
     ...PDF_REFERENCE_CIPHER,
-    cityCode: 'Г27',
-    floorsCount: 12,
-    rawCipher: 'Жилое – Г27 – 12 – С13 – П9 – ПТП2 – У40 – О18',
+    cityCode: 'МНСК',
+    floorsCount: 30,
+    rawCipher: 'Котельная – МНСК – ДМ – ТПР – ЦН15 – B1540 – T1600-H30',
   };
   lockCalculation('cipher', customCipher, customCipher.rawCipher);
   assert.equal(isCalculationLocked('cipher'), true);
@@ -174,22 +200,22 @@ test('Повторная активация ключа восстанавлив�
   assert.equal(isCalculationLocked('cipher'), false);
 
   // 3. Повторно вводит тот же ключ — должен восстановиться прежний шифр!
-  const second = await activateLicense('cipher', 'test-cipher');
+  const second = await activateLicense('cipher', 'test-ecol');
   assert.equal(second.success, true);
   assert.equal(second.restored, true);
   assert.equal(second.locked, true);
-  assert.equal(second.cipherSnapshot?.cityCode, 'Г27');
-  assert.equal(second.cipherSnapshot?.floorsCount, 12);
+  assert.equal(second.cipherSnapshot?.cityCode, 'МНСК');
+  assert.equal(second.cipherSnapshot?.floorsCount, 30);
   assert.equal(isCalculationLocked('cipher'), true);
-  assert.equal(getLockedSnapshot<typeof customCipher>('cipher')?.cityCode, 'Г27');
+  assert.equal(getLockedSnapshot<typeof customCipher>('cipher')?.cityCode, 'МНСК');
 
   // 4. Аналогично для ключа разделов 6–7 (область basement)
-  const bFirst = await activateLicense('basement', 'TEST-BASEMENT');
+  const bFirst = await activateLicense('basement', 'TEST-ECOB');
   assert.equal(bFirst.success, true);
   const customBasement = { economicsOverrides: { gamma: 2.8, delta: 1.2 } };
   lockCalculation('basement', customBasement, 'δ=1.2');
   clearLicense('basement');
-  const bSecond = await activateLicense('basement', 'TEST-BASEMENT');
+  const bSecond = await activateLicense('basement', 'TEST-ECOB');
   assert.equal(bSecond.success, true);
   assert.equal(bSecond.restored, true);
   assert.equal(bSecond.locked, true);
@@ -203,8 +229,8 @@ test('Админ-пара ключей: формат, перекрёстная �
   assert.equal(pair.cipher.pairId, pair.basement.pairId);
   assert.equal(pair.cipher.scope, 'cipher');
   assert.equal(pair.basement.scope, 'basement');
-  assert.match(pair.cipher.keyCode, /^[A-Z0-9-]+$/);
-  assert.match(pair.basement.keyCode, /^[A-Z0-9-]+$/);
+  assert.match(pair.cipher.keyCode, /^ECOL-[A-Z0-9-]+$/);
+  assert.match(pair.basement.keyCode, /^ECOB-[A-Z0-9-]+$/);
   assert.notEqual(pair.cipher.keyCode, pair.basement.keyCode);
 
   // Ключ подвала не подходит к cipher

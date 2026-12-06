@@ -9,9 +9,9 @@
 import ExcelJS from 'exceljs';
 import { FullCourseworkCalculation } from '../logic/calculations';
 import {
-  CITIES_DATA,
   WIND_DIRECTION_LABELS,
   WIND_DIRECTION_ORDER,
+  getAllCitiesMap,
 } from '../data/climate';
 import {
   COLLECTORS_CATALOG,
@@ -148,7 +148,11 @@ export async function buildCourseworkWorkbook(
   // 1. СПРАВОЧНЫЕ ЛИСТЫ
   // =========================================================================
   const wsCities = wb.addWorksheet('Справ_Города');
-  const cityList = Object.values(CITIES_DATA);
+  const allCitiesMap = getAllCitiesMap();
+  const cityList = Object.values(allCitiesMap);
+  if (!allCitiesMap[calc.city.id]) {
+    cityList.push(calc.city);
+  }
   styleTableHeader(wsCities, 1, [
     'Код',
     'Город',
@@ -945,14 +949,16 @@ export async function buildCourseworkWorkbook(
   wsDisp.getCell('B7').value = { formula: 'IF(B5>1000000,1000,IF(B5>10000,500,IF(B5>1000,300,100)))' };
   styleFormulaCell(wsDisp.getCell('B7'), '0', true);
 
-  styleSectionRow(wsDisp, 9, 9, '5.2 РАСЧЁТ ГРАНИЦЫ СЗЗ ПО РОЗЕ ВЕТРОВ (ТАБЛИЦА 5.1)');
-  styleTableHeader(wsDisp, 10, ['Румб', 'P, %', 'P₀, %', 'l₀, м', 'Расчётная lр, м', 'Принятая lприн, м', '', '', '']);
+  styleSectionRow(wsDisp, 9, 9, '5.2 РАСЧЁТ ГРАНИЦЫ СЗЗ ПО РОЗЕ ВЕТРОВ (ТАБЛИЦА 5.1, ПРОТИВОПОЛОЖНЫЙ ПЕРЕНОС)');
+  styleTableHeader(wsDisp, 10, ['Граница СЗЗ', 'P, %', 'P₀, %', 'l₀, м', 'Расчётная lр, м', 'Принятая lприн, м', 'Ветер ОТКУДА', '', '']);
   WIND_DIRECTION_ORDER.forEach((dir, idx) => {
     const r = 11 + idx;
-    const windRow = 20 + idx;
+    const oppIdx = (idx + 4) % 8;
+    const oppDir = WIND_DIRECTION_ORDER[oppIdx];
+    const oppWindRow = 20 + oppIdx;
     wsDisp.getCell(`A${r}`).value = `${WIND_DIRECTION_LABELS[dir]} (${dir})`;
     styleLabelCell(wsDisp.getCell(`A${r}`), true);
-    wsDisp.getCell(`B${r}`).value = { formula: `'Исходные_и_Климат'!F${windRow}` };
+    wsDisp.getCell(`B${r}`).value = { formula: `'Исходные_и_Климат'!F${oppWindRow}` };
     styleFormulaCell(wsDisp.getCell(`B${r}`), '0.0');
     wsDisp.getCell(`C${r}`).value = 12.5;
     styleFormulaCell(wsDisp.getCell(`C${r}`), '0.0');
@@ -962,17 +968,19 @@ export async function buildCourseworkWorkbook(
     styleFormulaCell(wsDisp.getCell(`E${r}`), '0.0');
     wsDisp.getCell(`F${r}`).value = { formula: `MAX(D${r},E${r})` };
     styleFormulaCell(wsDisp.getCell(`F${r}`), '0.0', true, true);
+    wsDisp.getCell(`G${r}`).value = `${WIND_DIRECTION_LABELS[oppDir]} (${oppDir})`;
+    styleLabelCell(wsDisp.getCell(`G${r}`));
   });
 
   styleSectionRow(wsDisp, 20, 9, '5.3 РАСЧЁТ РАССЕИВАНИЯ В АТМОСФЕРЕ ПО ОНД-86');
   const ondRows: Array<[number, string, string, string, string]> = [
-    [21, 'Опасная скорость ветра uм', "IF('Анализ_и_НДВ'!C9<=0.5,0.5,IF('Анализ_и_НДВ'!C9<=2,'Анализ_и_НДВ'!C9,'Анализ_и_Климат_d'*0))", '0.00', 'м/с'],
-    [22, 'Коэффициент d', "IF('Анализ_и_НДВ'!C9<=0.5,2.48*(1+0.28*POWER(MAX(0,'Анализ_и_НДВ'!C8),1/3)),IF('Анализ_и_НДВ'!C9<=2,4.95*'Анализ_и_НДВ'!C9*(1+0.28*POWER(MAX(0,'Анализ_и_НДВ'!C8),1/3)),7*SQRT('Анализ_и_НДВ'!C9)*(1+0.28*POWER(MAX(0,'Анализ_и_НДВ'!C8),1/3))))", '0.00', '—'],
+    [21, 'Опасная скорость ветра uм', "IF('Анализ_и_НДВ'!C9<=0.5,0.5,IF('Анализ_и_НДВ'!C9<=2,'Анализ_и_НДВ'!C9,'Анализ_и_НДВ'!C9*(1+0.12*POWER(MAX(0,'Анализ_и_НДВ'!C8),1/12))))", '0.00', 'м/с'],
+    [22, 'Коэффициент d', "IF('Анализ_и_НДВ'!C9<=0.5,2.48*(1+0.28*POWER(MAX(0,'Анализ_и_НДВ'!C8),1/3)),IF('Анализ_и_НДВ'!C9<=2,4.95*(1+0.28*POWER(MAX(0,'Анализ_и_НДВ'!C8),1/3)),7*SQRT('Анализ_и_НДВ'!C9)*(1+0.28*POWER(MAX(0,'Анализ_и_НДВ'!C8),1/3))))", '0.00', '—'],
     [23, 'Расстояние макс. концентрации Xм', "((5-'Анализ_и_НДВ'!B28)/4)*B22*'Исходные_и_Климат'!C11", '0.0', 'м'],
     [24, 'Макс. приземная концентрация Cм', "('Исходные_и_Климат'!F6*'Анализ_и_НДВ'!B25*'Анализ_и_НДВ'!B28*'Анализ_и_НДВ'!C10*'Анализ_и_НДВ'!C11*'Исходные_и_Климат'!F9)/(('Исходные_и_Климат'!C11^2)*POWER('Анализ_и_НДВ'!C5*'Анализ_и_НДВ'!C7,1/3))", '0.0000', 'мг/м³'],
     [25, 'Суммарная концентрация Cм + Cф', "B24+'Анализ_и_НДВ'!B27", '0.0000', 'мг/м³'],
     [26, 'Относительное расстояние X / Xм', "IF(B23>0,'Исходные_и_Климат'!C14/B23,0)", '0.000', '—'],
-    [27, 'Коэффициент S₁', "IF(B26<=1,3*B26^4-8*B26^3+6*B26^2,IF(B26<=8,1.13/(0.13*B26^2+1),IF('Анализ_и_НДВ'!B28<=1.5,B26/(3.58*B26^2-35.2*B26+120),1/(0.1*B26^2+2.47*B26-17.8))))", '0.000', '—'],
+    [27, 'Коэффициент S₁', 'IF(B26<=1,3*B26^4-8*B26^3+6*B26^2,1.13/(0.13*B26^2+1))', '0.000', '—'],
     [28, 'Осевая концентрация Cx = S₁·Cм', 'B27*B24', '0.0000', 'мг/м³'],
     [29, 'Скорость ветра для расчёта ty', "IF('Исходные_и_Климат'!C17=\"u_m\",MIN(5,B21),MIN(5,'Исходные_и_Климат'!F8))", '0.00', 'м/с'],
     [30, 'Аргумент ty', "IF('Исходные_и_Климат'!C14>0,(B29*('Исходные_и_Климат'!C15^2))/('Исходные_и_Климат'!C14^2),0)", '0.000', '—'],
@@ -981,9 +989,6 @@ export async function buildCourseworkWorkbook(
     [33, 'Действительная концентрация Cдейств', "B32+'Анализ_и_НДВ'!B27", '0.0000', 'мг/м³'],
     [34, 'Проверка условия Cдейств ≤ ПДКмр', "IF(B33<='Анализ_и_НДВ'!B26+0.000001,\"Соблюдено\",\"Превышение ПДК\")", '@', '% / статус'],
   ];
-  // Исправляем формулу u_m (без невалидной ссылки)
-  ondRows[0][2] =
-    "IF('Анализ_и_НДВ'!C9<=0.5,0.5,IF('Анализ_и_НДВ'!C9<=2,'Анализ_и_НДВ'!C9,'Анализ_и_НДВ'!C9*(1+0.12*SQRT(MAX(0,'Анализ_и_НДВ'!C8)))))";
 
   ondRows.forEach(([r, lbl, formula, fmt, unit]) => {
     wsDisp.getRow(r).height = 20;
@@ -1012,7 +1017,7 @@ export async function buildCourseworkWorkbook(
       wsDisp.getCell(`B${r}`).value = { formula: `IF($B$23>0,A${r}/$B$23,0)` };
       styleFormulaCell(wsDisp.getCell(`B${r}`), '0.00');
       wsDisp.getCell(`C${r}`).value = {
-        formula: `IF(B${r}<=1,3*B${r}^4-8*B${r}^3+6*B${r}^2,IF(B${r}<=8,1.13/(0.13*B${r}^2+1),IF('Анализ_и_НДВ'!$B$28<=1.5,B${r}/(3.58*B${r}^2-35.2*B${r}+120),1/(0.1*B${r}^2+2.47*B${r}-17.8))))`,
+        formula: `IF(B${r}<=1,3*B${r}^4-8*B${r}^3+6*B${r}^2,1.13/(0.13*B${r}^2+1))`,
       };
       styleFormulaCell(wsDisp.getCell(`C${r}`), '0.000');
       wsDisp.getCell(`D${r}`).value = { formula: `C${r}*$B$24+'Анализ_и_НДВ'!$B$27` };
@@ -1060,25 +1065,30 @@ export async function buildCourseworkWorkbook(
   );
   styleSectionRow(wsEcon, 4, 11, '6.1 НОРМАТИВНЫЕ КОЭФФИЦИЕНТЫ РАЗДЕЛА 6 И РАЗДЕЛА 7');
 
-  const econInputs: Array<[number, string, number, string, string]> = [
-    [5, 'Удельный ущерб γ, у.е./усл.т', calc.section6.gamma, '0.00', 'Раздел 6'],
-    [6, 'Коэффициент значимости зоны δ', calc.section6.delta, '0.00', calc.section6.zoneName],
-    [7, 'Коэфф. рассеивания твёрдых частиц fтв', calc.section6.fSolid, '0.00', 'Зола / V2O5'],
-    [8, 'Коэфф. рассеивания газов fгаз', calc.section6.fGas, '0.00', 'SO2 / CO / NO2'],
-    [9, 'Кратность штрафа за сверхлимит kш', calc.section6.penaltyMultiplier, '0', 'крат'],
-    [10, 'Стоимость электроэнергии Сэ, у.е./(кВт·ч)', calc.section7.electricityPrice, '0.000', 'Раздел 7'],
-    [11, 'Коэффициент запаса вентилятора k', calc.section7.kFanReserve, '0.00', '—'],
-    [12, 'Норма амортизации αа', calc.section7.amortizationRate, '0.0000', 'доля/год'],
-    [13, 'Коэффициент текущего ремонта αр', calc.section7.repairRate, '0.0000', 'доля/год'],
-    [14, 'Нормативный коэфф. эффективности kн', calc.section7.normEfficiency, '0.00', 'доля/год'],
+  const fDamageFormula = "100/(100+(1+'Анализ_и_НДВ'!C7/75)*'Исходные_и_Климат'!C11)";
+  const hasFSolidOv = econOv.fSolid !== undefined || econOv.fDamageOverride !== undefined;
+  const hasFGasOv = econOv.fGas !== undefined || econOv.fDamageOverride !== undefined;
+
+  const econInputs: Array<[number, string, number | { formula: string }, boolean, string, string]> = [
+    [5, 'Удельный ущерб γ, у.е./усл.т', calc.section6.gamma, true, '0.00', 'Раздел 6'],
+    [6, 'Коэффициент значимости зоны δ', calc.section6.delta, true, '0.00', calc.section6.zoneName],
+    [7, 'Коэфф. рассеивания твёрдых частиц fтв', hasFSolidOv ? calc.section6.fSolid : { formula: fDamageFormula }, hasFSolidOv, '0.000', 'f_ущ = 100/(100+φ·H)'],
+    [8, 'Коэфф. рассеивания газов fгаз', hasFGasOv ? calc.section6.fGas : { formula: fDamageFormula }, hasFGasOv, '0.000', 'f_ущ = 100/(100+φ·H)'],
+    [9, 'Кратность штрафа за сверхлимит kш', calc.section6.penaltyMultiplier, true, '0', 'крат'],
+    [10, 'Стоимость электроэнергии Сэ, у.е./(кВт·ч)', calc.section7.electricityPrice, true, '0.000', 'Раздел 7'],
+    [11, 'Коэффициент запаса вентилятора k', calc.section7.kFanReserve, true, '0.00', '—'],
+    [12, 'Норма амортизации αа', calc.section7.amortizationRate, true, '0.0000', 'доля/год'],
+    [13, 'Коэффициент текущего ремонта αр', calc.section7.repairRate, true, '0.0000', 'доля/год'],
+    [14, 'Нормативный коэфф. эффективности kн', calc.section7.normEfficiency, true, '0.00', 'доля/год'],
   ];
 
-  econInputs.forEach(([r, lbl, val, fmt, note]) => {
+  econInputs.forEach(([r, lbl, val, isInput, fmt, note]) => {
     wsEcon.getRow(r).height = 20;
     wsEcon.getCell(`A${r}`).value = lbl;
     styleLabelCell(wsEcon.getCell(`A${r}`));
     wsEcon.getCell(`B${r}`).value = val;
-    styleInputCell(wsEcon.getCell(`B${r}`), fmt);
+    if (isInput) styleInputCell(wsEcon.getCell(`B${r}`), fmt);
+    else styleFormulaCell(wsEcon.getCell(`B${r}`), fmt, true);
     wsEcon.getCell(`C${r}`).value = note;
     styleLabelCell(wsEcon.getCell(`C${r}`));
   });
@@ -1164,14 +1174,16 @@ export async function buildCourseworkWorkbook(
     [33, 'Общий эколого-экономический эффект Эо', 'B26-B32', '0.0', 'у.е./год'],
     [34, 'Хозрасчётный экономический эффект Эх', "B33-'Исходные_и_Климат'!C30*B14", '0.0', 'у.е./год'],
     [35, 'Срок окупаемости капвложений Ток', "IF(AND('Исходные_и_Климат'!C30>0,B33>0),'Исходные_и_Климат'!C30/B33,0)", '0.00', 'лет'],
+    [36, 'Температурная поправка φ = 1 + Δt/75', "1+'Анализ_и_НДВ'!C7/75", '0.000', '—'],
+    [37, 'Расчётный коэфф. f_ущ = 100/(100+φ·H)', "100/(100+B36*'Исходные_и_Климат'!C11)", '0.000', '—'],
   ];
 
   sec7Rows.forEach(([r, lbl, formula, fmt, unit]) => {
     wsEcon.getRow(r).height = 20;
     wsEcon.getCell(`A${r}`).value = lbl;
-    styleLabelCell(wsEcon.getCell(`A${r}`), r === 26 || r >= 32);
+    styleLabelCell(wsEcon.getCell(`A${r}`), r === 26 || (r >= 32 && r <= 35));
     wsEcon.getCell(`B${r}`).value = { formula };
-    styleFormulaCell(wsEcon.getCell(`B${r}`), fmt, r === 26 || r >= 32, r === 26 || r === 34);
+    styleFormulaCell(wsEcon.getCell(`B${r}`), fmt, r === 26 || (r >= 32 && r <= 35), r === 26 || r === 34);
     wsEcon.getCell(`C${r}`).value = unit;
     styleLabelCell(wsEcon.getCell(`C${r}`));
   });

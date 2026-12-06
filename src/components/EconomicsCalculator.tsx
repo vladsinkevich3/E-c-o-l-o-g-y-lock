@@ -100,7 +100,7 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
     return cur !== dr;
   }, [cipher.overrides?.economicsOverrides, draftOverrides.economicsOverrides]);
 
-  const econSvg = useMemo(() => generateEconomicsChartSvg(calc, 'dark'), [calc]);
+  const econSvg = useMemo(() => generateEconomicsChartSvg(calc, 'light'), [calc]);
 
   const patchEcon = (patch: Partial<EcologyEconomicsOverrides>) => {
     if (!isEconomicsLicensed) {
@@ -198,7 +198,7 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
             )}
           </div>
           <p className="text-xs text-slate-400">
-            Территория: {section6.zoneName} (δ = {section6.delta.toFixed(2)}) · Аппарат: {collector.name}
+            Территория: {section6.zoneName} (δ = {section6.delta.toFixed(2)}) · φ = {section6.phi.toFixed(3)} · f_ущ = {section6.fDamage.toFixed(3)} · Аппарат: {collector.name}
           </p>
         </div>
 
@@ -501,7 +501,12 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
           </div>
           <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 font-mono text-xs text-slate-300 space-y-1 leading-relaxed">
             <div>
-              Nу = (Lд · ΔP · k) / 1000 = ({calc.section4.L_d.toFixed(2)} · {collector.deltaP} · {section7.kFanReserve}) / 1000 ={' '}
+              φ = 1 + Δt / 75 = 1 + {calc.section4.deltaT.toFixed(1)} / 75 = <b className="text-white">{section6.phi.toFixed(3)}</b>;{' '}
+              f_ущ = 100 / (100 + φ · H) = 100 / (100 + {section6.phi.toFixed(3)} · {calc.inputs.stackHeight}) ={' '}
+              <b className="text-sky-300">{section6.fDamage.toFixed(3)}</b>
+            </div>
+            <div>
+              Nу = (Lд · ΔP · k) / 1000 = ({calc.section4.L_d.toFixed(3)} · {collector.deltaP} · {section7.kFanReserve}) / 1000 ={' '}
               <b className="text-white">{section7.N_u_kW.toFixed(2)} кВт</b>
             </div>
             <div>

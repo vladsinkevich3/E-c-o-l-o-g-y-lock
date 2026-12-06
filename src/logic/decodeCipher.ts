@@ -4,7 +4,12 @@
  * Модель исходных данных и парсер шифра курсовой работы по дисциплине «Инженерная экология» (БНТУ)
  */
 
-import { CITIES_DATA, WindDirection, WindRose } from '../data/climate';
+import {
+  EcologyCityData,
+  WindDirection,
+  WindRose,
+  getAllCitiesMap,
+} from '../data/climate';
 import {
   FUELS_CATALOG,
   FURNACES_CATALOG,
@@ -19,8 +24,9 @@ export interface EcologyEconomicsOverrides {
   gamma?: number; // Удельный экономический ущерб γ, у.е./усл.т (по умолч. 2.4)
   delta?: number; // Коэффициент относительной опасности территории δ (табл. 6.17, по умолч. 0.4)
   zoneId?: string;
-  fSolid?: number; // Коэффициент характера рассеяния для твёрдых частиц fтв (по умолч. 10)
-  fGas?: number; // Коэффициент характера рассеяния для газов fгаз (по умолч. 3.78)
+  fSolid?: number; // Коэффициент характера рассеяния для твёрдых частиц fтв (при ручной переопр.)
+  fGas?: number; // Коэффициент характера рассеяния для газов fгаз (при ручной переопр.)
+  fDamageOverride?: number; // Ручное переопределение поправки f_ущ = 100 / (100 + φ·H)
   electricityPrice?: number; // Тариф на электроэнергию Сэ, у.е./(кВт·ч) (по умолч. 0.08)
   kFanReserve?: number; // Коэффициент запаса по мощности вентилятора k (по умолч. 1.2)
   amortizationRate?: number; // Норма амортизации αа (по умолч. 0.027)
@@ -54,6 +60,7 @@ export interface CalculationOverrides {
   cityUavg?: number;
   cityEtaP?: number;
   windRoseOverride?: Partial<WindRose>;
+  customCityData?: EcologyCityData; // Снимок параметров пользовательского города (для переносимости между устройствами)
   backgroundFraction?: number; // Доля фоновой концентрации Cф / ПДКмр (по умолч. 0.10)
   cBackgroundOverrides?: Partial<Record<PollutantStandard['id'], number>>;
 
@@ -119,10 +126,10 @@ export const KHABAROVSK_DM_CIPHER: DecodedCipher = {
   insulationCode: 'B1540',
   windowCode: 'T1600-H27',
   gradebookLastDigit: 4,
-  studentName: 'Синькевич В. А.',
+  studentName: 'Синькевич Владислав Андреевич',
   groupName: '11004224',
-  reviewerName: 'Хрусталёв Б. М.',
-  academicYear: '2025/2026',
+  reviewerName: 'Золотарева Ирина Михайловна',
+  academicYear: '2026',
   taskCipherCode: 'БНТУ.ФЭС.ИЭ.2026.01',
   overrides: {
     fuelAnnual: 1540,
@@ -139,8 +146,6 @@ export const KHABAROVSK_DM_CIPHER: DecodedCipher = {
       gamma: 2.4,
       delta: 0.4,
       zoneId: 'rural',
-      fSolid: 10,
-      fGas: 3.78,
       electricityPrice: 0.08,
       kFanReserve: 1.2,
       amortizationRate: 0.027,
@@ -155,10 +160,21 @@ export const KHABAROVSK_DM_CIPHER: DecodedCipher = {
 export const DEFAULT_CIPHER: DecodedCipher = KHABAROVSK_DM_CIPHER;
 export const PDF_REFERENCE_CIPHER: DecodedCipher = KHABAROVSK_DM_CIPHER;
 
-const CITY_NAME_TO_ID: Record<string, string> = {};
-for (const [id, data] of Object.entries(CITIES_DATA)) {
-  CITY_NAME_TO_ID[data.name.toLowerCase().replace(/[\s\-]/g, '')] = id;
-  CITY_NAME_TO_ID[id.toLowerCase()] = id;
+function buildCityLookupMaps(): {
+  idByToken: Record<string, string>;
+  sortedNameEntries: Array<[string, string]>;
+} {
+  const idByToken: Record<string, string> = {};
+  const nameEntries: Array<[string, string]> = [];
+  for (const [id, data] of Object.entries(getAllCitiesMap())) {
+    idByToken[id.toLowerCase()] = id;
+    const normName = data.name.toLowerCase().replace(/[\s\-]/g, '');
+    idByToken[normName] = id;
+    nameEntries.push([normName, id]);
+    nameEntries.push([id.toLowerCase(), id]);
+  }
+  nameEntries.sort((a, b) => b[0].length - a[0].length);
+  return { idByToken, sortedNameEntries: nameEntries };
 }
 
 const FUEL_CODE_TO_ID: Record<string, string> = {};
@@ -206,19 +222,13 @@ export function parseTaskCipher(text: string): Partial<DecodedCipher> {
     result.buildingType = 'Котельная';
   }
 
-  const normalizedText = clean.toLowerCase().replace(/[\s\-]/g, '');
-  for (const [nameKey, id] of Object.entries(CITY_NAME_TO_ID)) {
-    if (normalizedText.includes(nameKey)) {
-      result.cityCode = id;
-      break;
-    }
-  }
-
+  const { idByToken, sortedNameEntries } = buildCityLookupMaps();
   const tokens = clean.split(/[-–—,;\s]+/).filter(Boolean);
+
   for (const tok of tokens) {
     const low = tok.toLowerCase();
-    if (!result.cityCode && CITY_NAME_TO_ID[low]) {
-      result.cityCode = CITY_NAME_TO_ID[low];
+    if (!result.cityCode && idByToken[low]) {
+      result.cityCode = idByToken[low];
     }
     if (FUEL_CODE_TO_ID[low]) {
       result.wallCode = FUEL_CODE_TO_ID[low];
@@ -253,6 +263,16 @@ export function parseTaskCipher(text: string): Partial<DecodedCipher> {
       if (val >= 5 && val <= 250) {
         result.overrides!.stackHeight = val;
         result.floorsCount = Math.round(val);
+      }
+    }
+  }
+
+  if (!result.cityCode) {
+    const normalizedText = clean.toLowerCase().replace(/[\s\-]/g, '');
+    for (const [nameKey, id] of sortedNameEntries) {
+      if (normalizedText.includes(nameKey)) {
+        result.cityCode = id;
+        break;
       }
     }
   }

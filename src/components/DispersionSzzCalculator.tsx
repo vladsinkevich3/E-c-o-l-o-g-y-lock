@@ -1,7 +1,7 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * Раздел 5: Категория опасности (КОП), СЗЗ с учётом розы ветров и рассеивание по методике ОНД-86
+ * Раздел 5: Анализ влияния проектируемого объекта на состояние ОС (5.1 КОП, 5.2 СЗЗ по противоположным румбам, 5.3 ОНД-86)
  */
 
 import React, { useMemo } from 'react';
@@ -11,6 +11,7 @@ import { DecodedCipher } from '../logic/decodeCipher';
 import {
   generateDispersionProfileSvg,
   generateTransversePlanSvg,
+  generateWindRoseOnlySvg,
   generateWindRoseSzzSvg,
 } from './EcologyDiagrams';
 import { SvgDiagramFrame } from './SvgDiagramFrame';
@@ -33,9 +34,10 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
 }) => {
   const { section5, section4, inputs, city } = calc;
 
-  const windRoseSvg = useMemo(() => generateWindRoseSzzSvg(calc, 'dark'), [calc]);
-  const axialSvg = useMemo(() => generateDispersionProfileSvg(calc, 'dark'), [calc]);
-  const transSvg = useMemo(() => generateTransversePlanSvg(calc, 'dark'), [calc]);
+  const windOnlySvg = useMemo(() => generateWindRoseOnlySvg(calc, 'light'), [calc]);
+  const windRoseSzzSvg = useMemo(() => generateWindRoseSzzSvg(calc, 'light'), [calc]);
+  const axialSvg = useMemo(() => generateDispersionProfileSvg(calc, 'light'), [calc]);
+  const transSvg = useMemo(() => generateTransversePlanSvg(calc, 'light'), [calc]);
 
   const patchControlPoint = (patch: {
     controlPointX?: number;
@@ -55,10 +57,10 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
         <div>
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <Compass className="w-5 h-5 text-emerald-400" />
-            <span>Раздел 5. Категория опасности (КОП), СЗЗ и расчёт рассеивания по ОНД-86</span>
+            <span>5. Анализ влияния проектируемого объекта на состояние окружающей среды (5.1–5.3)</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Расчёт по ведущему фактору «{section4.dominant.formula}» (г. {city.name}, A = {city.A})
+            5.1 КОП · 5.2 СЗЗ по противоположным румбам · 5.3 Рассеивание по ОНД-86 для «{section4.dominant.formula}» (г. {city.name}, A = {city.A})
           </p>
         </div>
         <button
@@ -74,9 +76,9 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
       {/* КОП, Категория опасности, СЗЗ и ОНД-86 карточки */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-          <div className="text-xs text-slate-400">Показатель КОП</div>
+          <div className="text-xs text-slate-400">5.1 Показатель КОП</div>
           <div className="text-xl font-bold font-mono text-white mt-1">
-            {section5.KOP.toFixed(2)}
+            {section5.KOP.toFixed(1)}
           </div>
           <div className="text-[11px] text-sky-400 mt-1 font-semibold">
             Категория опасности: {section5.hazardCategory} (l₀ = {section5.l0} м)
@@ -84,7 +86,7 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-          <div className="text-xs text-slate-400">Макс. СЗЗ (с учётом розы)</div>
+          <div className="text-xs text-slate-400">5.2 Макс. СЗЗ (против. румб)</div>
           <div className="text-xl font-bold font-mono text-emerald-400 mt-1">
             {section5.szzMax.toFixed(0)} <span className="text-xs font-normal text-slate-400">м</span>
           </div>
@@ -94,7 +96,7 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-          <div className="text-xs text-slate-400">Максимум факела (Xм / Cм+Cф)</div>
+          <div className="text-xs text-slate-400">5.3 Максимум факела (Xм / Cм+Cф)</div>
           <div className="text-xl font-bold font-mono text-amber-300 mt-1">
             {section5.X_m.toFixed(1)} м
           </div>
@@ -123,7 +125,7 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
         </div>
       </div>
 
-      {/* Интерактивная панель контрольной точки и формулы ОНД-86 */}
+      {/* Интерактивная панель контрольной точки и подробные формулы ОНД-86 */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
           <h3 className="text-sm font-bold text-white">Настройка контрольной точки</h3>
@@ -203,14 +205,19 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
 
         <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 text-xs">
           <h3 className="text-sm font-bold text-white border-b border-slate-800 pb-2">
-            Пошаговый расчёт рассеивания по ОНД-86
+            5.3 Подробный пошаговый расчёт рассеивания по методике ОНД-86
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono text-slate-300 leading-relaxed">
             <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
-              <div className="text-sky-300 font-sans font-semibold">1. Координаты максимума:</div>
-              <div>uм = {section5.u_m.toFixed(2)} м/с; d = {section5.d_coef.toFixed(2)}</div>
+              <div className="text-sky-300 font-sans font-semibold">1. Координаты максимума Xм и Cм:</div>
               <div>
-                Xм = ((5 − F)/4) · d · H = <b className="text-white">{section5.X_m.toFixed(1)} м</b>
+                uм = {section4.v_m > 2 ? 'vм·(1 + 0,12·f^(1/12))' : 'vм'} = <b className="text-white">{section5.u_m.toFixed(3)} м/с</b>
+              </div>
+              <div>
+                d = {section4.v_m <= 0.5 ? '2,48·(1+0,28·∛f)' : section4.v_m <= 2 ? '4,95·(1+0,28·∛f)' : '7·√vм·(1+0,28·∛f)'} = <b className="text-white">{section5.d_coef.toFixed(3)}</b>
+              </div>
+              <div>
+                Xм = ((5 − F)/4) · d · H = ((5 − {section4.dominant.F}) / 4) · {section5.d_coef.toFixed(2)} · {inputs.stackHeight} = <b className="text-white">{section5.X_m.toFixed(1)} м</b>
               </div>
               <div>
                 Cм = (A·M·F·m·n·ηр) / (H²·∛(Lд·Δt)) = <b className="text-amber-300">{section5.C_m.toFixed(4)} мг/м³</b>
@@ -224,13 +231,16 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
             </div>
 
             <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
-              <div className="text-emerald-300 font-sans font-semibold">2. Концентрация в контрольной точке:</div>
+              <div className="text-emerald-300 font-sans font-semibold">2. Концентрация в контрольной точке (X; Y):</div>
               <div>
-                X/Xм = {inputs.controlPointX} / {section5.X_m.toFixed(1)} = {section5.xRatio.toFixed(2)} ⇒ S₁ ={' '}
+                X/Xм = {inputs.controlPointX} / {section5.X_m.toFixed(1)} = {section5.xRatio.toFixed(3)}
+              </div>
+              <div>
+                S₁ = {section5.xRatio <= 1 ? '3(X/Xм)⁴−8(X/Xм)³+6(X/Xм)²' : '1,13/(0,13(X/Xм)²+1)'} ={' '}
                 <b className="text-white">{section5.S1.toFixed(4)}</b>
               </div>
               <div>
-                Cx = S₁ · Cм = <b className="text-white">{section5.C_x.toFixed(4)} мг/м³</b>
+                Cx = S₁ · Cм = {section5.S1.toFixed(4)} · {section5.C_m.toFixed(4)} = <b className="text-white">{section5.C_x.toFixed(4)} мг/м³</b>
               </div>
               <div>
                 ty = ({section5.u_used_for_Cy.toFixed(2)}·{inputs.controlPointY}²)/{inputs.controlPointX}² ={' '}
@@ -247,13 +257,65 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
         </div>
       </div>
 
-      {/* Векторные графики и схемы раздела 5 */}
-      <SvgDiagramFrame
-        title="Роза ветров и границы санитарно-защитной зоны (СЗЗ)"
-        subtitle={`Категория опасности ${section5.hazardCategory} · Базовая СЗЗ l₀ = ${section5.l0} м · Максимальная принятая СЗЗ = ${section5.szzMax.toFixed(0)} м`}
-        svg={windRoseSvg}
-        fileName={`wind_rose_szz_${city.id}`}
-      />
+      {/* Таблица 5.1 СЗЗ по противоположным румбам */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
+        <div>
+          <h3 className="text-sm font-bold text-white">
+            Таблица 5.1 — Расчёт санитарно-защитной зоны (5.2) по противоположным румбам
+          </h3>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Ветер дует с указанного в розе румба и переносит шлейф выбросов в противоположную сторону: l_расч(r) = l₀ · P(противоп. румб) / 12,5%.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400">
+                <th className="py-2 pr-3">Граница СЗЗ (румб)</th>
+                <th className="py-2 px-3">Ветер ОТКУДА (против. румб)</th>
+                <th className="py-2 px-3 text-right">P(против.), %</th>
+                <th className="py-2 px-3 text-right">P₀, %</th>
+                <th className="py-2 px-3 text-right">Базовая l₀, м</th>
+                <th className="py-2 px-3 text-right">Расчётная lр, м</th>
+                <th className="py-2 pl-3 text-right">Принятая lприн, м</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/70 font-mono">
+              {section5.szzRose.map((row) => (
+                <tr key={row.direction} className={row.l_adopted > row.l0 ? 'bg-emerald-950/20' : 'hover:bg-slate-800/30'}>
+                  <td className="py-2 pr-3 font-sans font-bold text-white">{row.label}</td>
+                  <td className="py-2 px-3 font-sans text-sky-300">от {row.windSourceLabel}</td>
+                  <td className="py-2 px-3 text-right text-slate-300">{row.P_percent.toFixed(1)}</td>
+                  <td className="py-2 px-3 text-right text-slate-500">{row.P0_percent.toFixed(1)}</td>
+                  <td className="py-2 px-3 text-right text-slate-400">{row.l0.toFixed(0)}</td>
+                  <td className="py-2 px-3 text-right text-amber-300">{row.l_p.toFixed(1)}</td>
+                  <td className="py-2 pl-3 text-right text-emerald-400 font-bold">{row.l_adopted.toFixed(1)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Векторные графики и схемы раздела 5 на белом фоне */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <SvgDiagramFrame
+          title="Роза ветров района строительства (откуда дует ветер, %)"
+          subtitle={`г. ${city.name} · Сумма повторяемостей = ${calc.windRoseSum.toFixed(1)}% · Средняя P₀ = 12,5%`}
+          svg={windOnlySvg}
+          fileName={`wind_rose_${city.id}`}
+          pngHeight={440}
+        />
+
+        <SvgDiagramFrame
+          title="Конфигурация СЗЗ по противоположным румбам"
+          subtitle={`Категория опасности ${section5.hazardCategory} · Базовая СЗЗ l₀ = ${section5.l0} м · Макс. принятая СЗЗ = ${section5.szzMax.toFixed(0)} м`}
+          svg={windRoseSzzSvg}
+          fileName={`wind_rose_szz_${city.id}`}
+          pngWidth={1440}
+          pngHeight={920}
+        />
+      </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <SvgDiagramFrame

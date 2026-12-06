@@ -14,7 +14,13 @@ import {
   formatCipherString,
 } from './decodeCipher';
 import { calculateCoursework } from './calculations';
-import { CITIES_DATA } from '../data/climate';
+import {
+  CITIES_DATA,
+  deleteCustomCity,
+  getAllCitiesMap,
+  normalizeWindRose,
+  saveCustomCity,
+} from '../data/climate';
 import {
   COLLECTORS_CATALOG,
   FUELS_CATALOG,
@@ -27,6 +33,7 @@ import {
   generateEconomicsChartSvg,
   generateKNo2ChartSvg,
   generateTransversePlanSvg,
+  generateWindRoseOnlySvg,
   generateWindRoseSzzSvg,
 } from '../components/EcologyDiagrams';
 import {
@@ -34,8 +41,12 @@ import {
   buildCourseworkXlsxBuffer,
 } from '../export/excelExport';
 
-test('Справочники экологии: города, топлива, топки, золоуловители и роза ветров = 100%', () => {
-  assert.ok(Object.keys(CITIES_DATA).length >= 16);
+test('Справочники экологии: города (>=45), топлива, топки, золоуловители и роза ветров = 100%', () => {
+  assert.ok(Object.keys(CITIES_DATA).length >= 45);
+  assert.equal(CITIES_DATA['ХАБ'].u_avg, 3.2);
+  assert.ok(CITIES_DATA['БРН'] && CITIES_DATA['БРН'].name === 'Барановичи');
+  assert.ok(CITIES_DATA['КЗН'] && CITIES_DATA['КЗН'].name === 'Казань');
+  assert.ok(CITIES_DATA['АСТН'] && CITIES_DATA['АСТН'].name === 'Астана');
   for (const city of Object.values(CITIES_DATA)) {
     const sum = Object.values(city.windRose).reduce((a, b) => a + b, 0);
     assert.ok(Math.abs(sum - 100) < 0.01, `Сумма розы ветров для ${city.name} должна быть 100%`);
@@ -88,9 +99,14 @@ test('Эталонный расчёт: Хабаровск, уголь ДМ Го�
   assert.ok(calc.section4.group7.M_p_gs > no2.M_gs);
   assert.ok(['group7', 'ash', 'co'].includes(calc.section4.dominant.id));
 
-  // Раздел 5 (КОП, СЗЗ, ОНД-86)
+  // Раздел 5 (КОП, СЗЗ противоположного румба, ОНД-86)
   assert.ok(calc.section5.KOP > 0);
   assert.equal(calc.section5.szzRose.length, 8);
+  const neSzz = calc.section5.szzRose.find((r) => r.direction === 'NE')!;
+  assert.equal(neSzz.windSourceDirection, 'SW');
+  assert.equal(neSzz.P_percent, 35);
+  assert.ok(Math.abs(neSzz.l_p - 840) < 0.5);
+  assert.ok(Math.abs(neSzz.l_adopted - 840) < 0.5);
   assert.ok(calc.section5.szzMax >= calc.section5.l0);
   assert.ok(calc.section5.X_m > 100);
   assert.ok(calc.section5.C_m > 0);
@@ -101,6 +117,8 @@ test('Эталонный расчёт: Хабаровск, уголь ДМ Го�
   assert.ok(calc.section5.transverseCurve.length > 20);
 
   // Разделы 6–7
+  assert.ok(calc.section6.phi > 1);
+  assert.ok(calc.section6.fDamage > 0 && calc.section6.fDamage < 1);
   assert.ok(calc.section6.preventedDamage > 0);
   assert.ok(calc.section6.sumTotalDamage_noCleanup > calc.section6.sumTotalDamage_actual);
   assert.ok(calc.section7.Z_tek > 0);
@@ -163,9 +181,10 @@ test('Интерполяция K_NO₂ по рис. 6.2 монотонно во�
   }
 });
 
-test('Генераторы 6 векторных диаграмм SVG поддерживают dark и light темы', () => {
+test('Генераторы 7 векторных диаграмм SVG рисуются на белом фоне (#ffffff)', () => {
   const calc = calculateCoursework(KHABAROVSK_DM_CIPHER);
   const generators = [
+    generateWindRoseOnlySvg,
     generateWindRoseSzzSvg,
     generateBoilerProcessSvg,
     generateKNo2ChartSvg,
@@ -178,7 +197,8 @@ test('Генераторы 6 векторных диаграмм SVG подде�
     const lightSvg = gen(calc, 'light');
     assert.ok(darkSvg.startsWith('<svg') && darkSvg.endsWith('</svg>'));
     assert.ok(lightSvg.startsWith('<svg') && lightSvg.endsWith('</svg>'));
-    assert.notEqual(darkSvg, lightSvg);
+    assert.ok(darkSvg.includes('fill="#ffffff"'), 'Фон диаграммы должен быть белым (#ffffff)');
+    assert.ok(lightSvg.includes('fill="#ffffff"'), 'Фон диаграммы должен быть белым (#ffffff)');
   }
 });
 
@@ -221,4 +241,80 @@ test('Экспорт Excel (.xlsx): 10 листов, чистые формулы
   assert.ok(zip.file('xl/workbook.xml'), 'В .xlsx архиве должен быть xl/workbook.xml');
   assert.ok(zip.file('xl/charts/chart1.xml'), 'В .xlsx архиве должен быть график Cx(x)');
   assert.ok(zip.file('xl/charts/chart2.xml'), 'В .xlsx архиве должен быть график Cy(y)');
+});
+
+test('Пользовательские города: создание, нормировка розы ветров, парсер шифра и расчёт + переносимость', () => {
+  const store = new Map<string, string>();
+  const origLocalStorage = (globalThis as unknown as { localStorage?: Storage }).localStorage;
+  (globalThis as unknown as { localStorage: Storage }).localStorage = {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(k: string) {
+      return store.get(k) ?? null;
+    },
+    key(i: number) {
+      return Array.from(store.keys())[i] ?? null;
+    },
+    removeItem(k: string) {
+      store.delete(k);
+    },
+    setItem(k: string, v: string) {
+      store.set(k, v);
+    },
+  };
+
+  try {
+    const norm = normalizeWindRose({ N: 10, NE: 20, E: 10, SE: 10, S: 10, SW: 20, W: 10, NW: 10 });
+    assert.equal(Object.values(norm).reduce((a, b) => a + b, 0), 100);
+
+    const saved = saveCustomCity({
+      id: 'СЛЦ',
+      name: 'Слуцк',
+      region: 'Республика Беларусь (Минская обл.)',
+      A: 160,
+      t_v: 23.4,
+      u_avg: 3.9,
+      eta_p: 1.0,
+      windRose: { N: 8, NE: 8, E: 10, SE: 14, S: 12, SW: 20, W: 18, NW: 10 },
+    });
+    assert.equal(saved.id, 'СЛЦ');
+    assert.equal(saved.isCustom, true);
+
+    const all = getAllCitiesMap();
+    assert.ok(all['СЛЦ'] && all['СЛЦ'].name === 'Слуцк');
+
+    const parsedCustom = parseTaskCipher('Котельная – Слуцк – ДМ – ТПР – ЦН15 – B1540 – T1600-H27');
+    assert.equal(parsedCustom.cityCode, 'СЛЦ');
+
+    const parsedBuiltin = parseTaskCipher('Котельная – Брянск – ДМ – ТПР – ЦН15 – B1540 – T1600-H27');
+    assert.equal(parsedBuiltin.cityCode, 'БРНСК');
+
+    const calc = calculateCoursework({
+      ...KHABAROVSK_DM_CIPHER,
+      cityCode: 'СЛЦ',
+      overrides: { ...KHABAROVSK_DM_CIPHER.overrides, customCityData: saved },
+    });
+    assert.equal(calc.city.name, 'Слуцк');
+    assert.equal(calc.city.t_v, 23.4);
+
+    // Удаление из localStorage -> расчёт по снимку customCityData продолжает работать
+    deleteCustomCity('СЛЦ');
+    assert.equal(getAllCitiesMap()['СЛЦ'], undefined);
+    const calcFromSnapshot = calculateCoursework({
+      ...KHABAROVSK_DM_CIPHER,
+      cityCode: 'СЛЦ',
+      overrides: { ...KHABAROVSK_DM_CIPHER.overrides, customCityData: saved },
+    });
+    assert.equal(calcFromSnapshot.city.name, 'Слуцк');
+  } finally {
+    if (origLocalStorage === undefined) {
+      delete (globalThis as unknown as { localStorage?: Storage }).localStorage;
+    } else {
+      (globalThis as unknown as { localStorage: Storage }).localStorage = origLocalStorage;
+    }
+  }
 });
