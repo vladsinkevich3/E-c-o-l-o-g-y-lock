@@ -126,24 +126,6 @@ export interface EconomicPollutantRow {
   totalDamage_actual: number; // Уф.полн, у.е./год
 }
 
-export interface ScenarioComparisonItem {
-  id: string;
-  title: string;
-  collectorName: string;
-  etaAsh: number;
-  etaSO2: number;
-  ashEmission_tpy: number;
-  damage_base: number;
-  taxes_and_fines: number;
-  totalEcoDamage: number;
-  preventedDamage: number;
-  annualOperatingCost: number;
-  capitalCost: number;
-  ecoEffect_Eo: number;
-  netEffect_Eh: number;
-  isCurrent: boolean;
-}
-
 export interface NormativeCheckItem {
   id: string;
   tabId: string;
@@ -279,7 +261,6 @@ export interface FullCourseworkCalculation {
     E_h: number; // Хозрасчётный экономический эффект Эх, у.е./год
     paybackYears: number | null; // Срок окупаемости Ток = Зкап / Эо
     isEconomicallyEffective: boolean;
-    scenarios: ScenarioComparisonItem[];
   };
   normativeWarnings: NormativeCheckItem[];
   summary: {
@@ -327,11 +308,17 @@ function computeNCoef(v_m: number, f: number): number {
   return 4.4 * v_m;
 }
 
-function computeS1(xRatio: number, _F?: number): number {
+function computeS1(xRatio: number, F?: number): number {
   if (xRatio <= 1) {
     return 3 * xRatio ** 4 - 8 * xRatio ** 3 + 6 * xRatio ** 2;
   }
-  return 1.13 / (0.13 * xRatio ** 2 + 1);
+  if (xRatio <= 8) {
+    return 1.13 / (0.13 * xRatio ** 2 + 1);
+  }
+  if ((F ?? 1) <= 1.5) {
+    return xRatio / (3.58 * xRatio ** 2 - 35.2 * xRatio + 120);
+  }
+  return 1 / (0.1 * xRatio ** 2 + 2.47 * xRatio - 17.8);
 }
 
 function computeS2(ty: number): number {
@@ -341,7 +328,7 @@ function computeS2(ty: number): number {
 function computeUm(v_m: number, f: number): number {
   if (v_m <= 0.5) return 0.5;
   if (v_m <= 2.0) return v_m;
-  return v_m * (1 + 0.12 * Math.pow(Math.max(0, f), 1 / 12));
+  return v_m * (1 + 0.12 * Math.sqrt(Math.max(0, f)));
 }
 
 function computeDCoef(v_m: number, f: number): number {
@@ -413,10 +400,10 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
   const fuelAnnual = Math.max(1, ov.fuelAnnual ?? 1540);
   const operatingHours = Math.max(10, ov.operatingHours ?? 1600);
   const stackHeight = Math.max(5, ov.stackHeight ?? (cipher.floorsCount || 27));
-  const gasVelocity = Math.max(0.5, ov.gasVelocity ?? 5.2);
+  const gasVelocity = Math.max(0.5, ov.gasVelocity ?? 5.7);
   const flueGasTemp = Math.max(city.t_v + 5, ov.flueGasTemp ?? 480);
   const controlPointX = Math.max(10, ov.controlPointX ?? 1210);
-  const controlPointY = Math.max(0, ov.controlPointY ?? 287);
+  const controlPointY = Math.max(0, ov.controlPointY ?? 297);
   const controlPointDirection: WindDirection = ov.controlPointDirection ?? 'NE';
   const windSpeedMode: 'u_m' | 'u_avg' = ov.windSpeedMode ?? 'u_m';
   const backgroundFraction = Math.max(0, Math.min(0.95, ov.backgroundFraction ?? 0.1));
@@ -532,7 +519,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
     const C_mgm3 = C_gm3 * 1000;
 
     const L_pi = pdkMr > 0 ? (1000 * item.M_gs) / pdkMr : 0;
-    const R_i = pdkMr > 0 ? (D_stack / (stackHeight + D_stack)) * (C_gm3 / pdkMr) : 0;
+    const R_i = pdkMr > 0 ? (D_stack / (stackHeight + D_stack)) * (C_mgm3 / pdkMr) : 0;
     const Pi_i = L_pi * R_i;
 
     const ndv_gs =
@@ -581,7 +568,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
   const M_p_gs = no2Row.M_gs + so2Row.M_gs * group7Ratio;
   const M_p_tpy = M_p_gs * factorAnnual;
   const L_p_g7 = (1000 * M_p_gs) / no2Row.pdkMr;
-  const R_p_g7 = (D_stack / (stackHeight + D_stack)) * (C_p_gm3 / no2Row.pdkMr);
+  const R_p_g7 = (D_stack / (stackHeight + D_stack)) * (C_p_mgm3 / no2Row.pdkMr);
   const Pi_p_g7 = L_p_g7 * R_p_g7;
   const ndv_g7_gs = no2Row.ndv_gs;
   const ndv_g7_tpy = no2Row.ndv_tpy;
@@ -812,117 +799,16 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
   const repairRate = econOv.repairRate ?? 0.0333;
   const normEfficiency = econOv.normEfficiency ?? 0.12;
 
-  const evalCollectorEconomics = (col: AshCollectorSpec) => {
-    const ashRow = pollutants.find((p) => p.id === 'ash')!;
-    const M_ash_col = ashRow.M_tpy_noCleanup * (1 - col.etaAsh);
-    const M_so2_col = so2Row.M_tpy_noCleanup * (1 - col.etaSO2_collector);
-
-    let totalEco = 0;
-    for (const r of econRows) {
-      const mActual =
-        r.id === 'ash' ? M_ash_col : r.id === 'so2' ? M_so2_col : r.M_tpy_actual;
-      const dmg = gamma * delta * r.f_dispersal * mActual * r.Ai;
-      const tax = mActual * r.taxRate;
-      const ex = Math.max(0, mActual - r.ndv_tpy);
-      const fine = penaltyMultiplier * ex * r.taxRate;
-      totalEco += dmg + tax + fine;
-    }
-    const baseEco = econRows.reduce((s, r) => s + r.damage_actual, 0);
-    void baseEco;
-
-    const dmgSum = econRows.reduce((s, r) => {
-      const mActual =
-        r.id === 'ash' ? M_ash_col : r.id === 'so2' ? M_so2_col : r.M_tpy_actual;
-      return s + gamma * delta * r.f_dispersal * mActual * r.Ai;
-    }, 0);
-    const taxFineSum = totalEco - dmgSum;
-    const prevDmg = Math.max(0, sumTotalDamage_noCleanup - totalEco);
-    const Nu = (L_d * col.deltaP * kFanReserve) / 1000;
-    const Ng = Nu * operatingHours;
-    const Ze = Ng * electricityPrice;
-    const Za = amortizationRate * col.capitalCost;
-    const Zr = repairRate * col.capitalCost;
-    const Ztek = Ze + Za + Zr;
-    const Eo = prevDmg - Ztek;
-    const Eh = Eo - col.capitalCost * normEfficiency;
-
-    return {
-      ashEmission_tpy: M_ash_col,
-      damage_base: dmgSum,
-      taxes_and_fines: taxFineSum,
-      totalEcoDamage: totalEco,
-      preventedDamage: prevDmg,
-      annualOperatingCost: Ztek,
-      capitalCost: col.capitalCost,
-      ecoEffect_Eo: Eo,
-      netEffect_Eh: Eh,
-      Nu,
-      Ng,
-      Ze,
-      Za,
-      Zr,
-    };
-  };
-
-  const currentColEval = evalCollectorEconomics(collector);
-  const N_u_kW = currentColEval.Nu;
-  const N_g_kWh = currentColEval.Ng;
+  const N_u_kW = (L_d * collector.deltaP * kFanReserve) / 1000;
+  const N_g_kWh = N_u_kW * operatingHours;
   const Z_cap = collector.capitalCost;
-  const Z_e = currentColEval.Ze;
-  const Z_a = currentColEval.Za;
-  const Z_r = currentColEval.Zr;
-  const Z_tek = currentColEval.annualOperatingCost;
+  const Z_e = N_g_kWh * electricityPrice;
+  const Z_a = amortizationRate * Z_cap;
+  const Z_r = repairRate * Z_cap;
+  const Z_tek = Z_e + Z_a + Z_r;
   const E_o = preventedDamage - Z_tek;
   const E_h = E_o - Z_cap * normEfficiency;
   const paybackYears = Z_cap > 0 && E_o > 0 ? Z_cap / E_o : null;
-
-  const altCollector =
-    COLLECTORS_CATALOG[econOv.compareCollectorId ?? 'electrofilter'] ??
-    COLLECTORS_CATALOG.electrofilter;
-  const noneColEval = evalCollectorEconomics(COLLECTORS_CATALOG.none);
-  const altColEval = evalCollectorEconomics(altCollector);
-
-  const scenarios: ScenarioComparisonItem[] = [
-    {
-      id: 'none',
-      title: 'Вариант 1: Без очистки',
-      collectorName: COLLECTORS_CATALOG.none.shortName,
-      etaAsh: 0,
-      etaSO2: 0,
-      ...noneColEval,
-      isCurrent: collector.id === 'none',
-    },
-    {
-      id: collector.id,
-      title: 'Вариант 2: Принятый проект',
-      collectorName: collector.shortName,
-      etaAsh: collector.etaAsh,
-      etaSO2: collector.etaSO2_collector,
-      ashEmission_tpy: pollutants.find((p) => p.id === 'ash')!.M_tpy,
-      damage_base: sumDamage_actual,
-      taxes_and_fines: sumTaxes_actual + sumFines_actual,
-      totalEcoDamage: sumTotalDamage_actual,
-      preventedDamage,
-      annualOperatingCost: Z_tek,
-      capitalCost: Z_cap,
-      ecoEffect_Eo: E_o,
-      netEffect_Eh: E_h,
-      isCurrent: true,
-    },
-    ...(altCollector.id !== collector.id
-      ? [
-          {
-            id: altCollector.id,
-            title: 'Вариант 3: Альтернатива',
-            collectorName: altCollector.shortName,
-            etaAsh: altCollector.etaAsh,
-            etaSO2: altCollector.etaSO2_collector,
-            ...altColEval,
-            isCurrent: false,
-          },
-        ]
-      : []),
-  ];
 
   // ==================== ПРОВЕРКА НОРМАТИВНЫХ ТРЕБОВАНИЙ ====================
   const normativeWarnings: NormativeCheckItem[] = [];
@@ -1130,7 +1016,6 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
       E_h,
       paybackYears,
       isEconomicallyEffective: E_h > 0,
-      scenarios,
     },
     normativeWarnings,
     summary: {

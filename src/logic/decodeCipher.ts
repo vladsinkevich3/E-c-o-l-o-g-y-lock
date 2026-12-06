@@ -39,7 +39,6 @@ export interface EcologyEconomicsOverrides {
   collectorCapitalCost?: number; // Переопределение Зкап, у.е.
   taxRates?: Partial<Record<PollutantStandard['id'], number>>;
   aggressivenessAi?: Partial<Record<PollutantStandard['id'], number>>;
-  compareCollectorId?: string; // Альтернативный высокоэффективный аппарат для сравнения в разделе 6-7
 }
 
 export interface CalculationOverrides {
@@ -135,10 +134,10 @@ export const KHABAROVSK_DM_CIPHER: DecodedCipher = {
     fuelAnnual: 1540,
     operatingHours: 1600,
     stackHeight: 27.0,
-    gasVelocity: 5.2,
+    gasVelocity: 5.7,
     flueGasTemp: 480,
     controlPointX: 1210,
-    controlPointY: 287,
+    controlPointY: 297,
     controlPointDirection: 'NE',
     windSpeedMode: 'u_m',
     backgroundFraction: 0.10,
@@ -152,7 +151,6 @@ export const KHABAROVSK_DM_CIPHER: DecodedCipher = {
       repairRate: 0.0333,
       normEfficiency: 0.12,
       penaltyMultiplier: 15,
-      compareCollectorId: 'electrofilter',
     },
   },
 };

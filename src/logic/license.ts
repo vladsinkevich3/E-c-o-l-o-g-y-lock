@@ -11,6 +11,7 @@
 import type { DecodedCipher, CalculationOverrides } from './decodeCipher';
 
 export type LicenseScope = 'cipher' | 'basement';
+export type LicenseAppDomain = 'ecology' | 'teplofizika';
 
 export interface LicenseStatus {
   cipher: boolean;
@@ -49,6 +50,7 @@ export interface ManagedLicenseRecord {
   keyCode: string;
   ownerName: string;
   scope: LicenseScope;
+  appDomain?: LicenseAppDomain;
   pairId: string;
   active: boolean;
   activated: boolean;
@@ -68,21 +70,69 @@ export interface ManagedLicenseRecord {
   source: 'cloud' | 'local';
 }
 
-const MASTER_PAIR_STORAGE_KEY = 'ecology_master_pair_id_v1';
+const MASTER_PAIR_STORAGE_KEYS: Record<LicenseAppDomain, string> = {
+  ecology: 'ecology_master_pair_id_v1',
+  teplofizika: 'teplofizika_master_pair_id_v1',
+};
 
-export function getMasterPairId(): string | null {
-  const storage = getSafeStorage();
-  if (!storage) return null;
-  return storage.getItem(MASTER_PAIR_STORAGE_KEY);
+export function inferLicenseAppDomain(
+  rec: Pick<
+    ManagedLicenseRecord,
+    'appDomain' | 'keyHash' | 'keyCode' | 'rawCipherPreview' | 'cipherSnapshot' | 'basementOverrides'
+  >
+): LicenseAppDomain {
+  if (rec.appDomain === 'ecology' || rec.appDomain === 'teplofizika') {
+    return rec.appDomain;
+  }
+  if (BUILT_IN_KEYS.some((b) => b.hash === rec.keyHash)) {
+    return 'ecology';
+  }
+  if (
+    /^(ECOL|ECOB|BNTU-ECOL|BNTU-ECOB|STUDENT-PRO-ECOL|STUDENT-PRO-ECOB|TEST-ECOL|TEST-ECOB)/i.test(
+      rec.keyCode || ''
+    )
+  ) {
+    return 'ecology';
+  }
+  if (/^(Котельная|Промкотельная|ТЭЦ)/i.test(rec.rawCipherPreview || '')) {
+    return 'ecology';
+  }
+  const snapOv = (rec.cipherSnapshot as { overrides?: Record<string, unknown> } | null | undefined)
+    ?.overrides;
+  if (
+    snapOv &&
+    (snapOv.fuelAnnual !== undefined ||
+      snapOv.operatingHours !== undefined ||
+      snapOv.stackHeight !== undefined ||
+      snapOv.economicsOverrides !== undefined)
+  ) {
+    return 'ecology';
+  }
+  if (
+    (rec.basementOverrides as { economicsOverrides?: unknown } | null | undefined)
+      ?.economicsOverrides !== undefined
+  ) {
+    return 'ecology';
+  }
+  return 'teplofizika';
 }
 
-export function setMasterPairId(pairId: string | null): void {
+export function getMasterPairId(domain: LicenseAppDomain = 'ecology'): string | null {
+  const storage = getSafeStorage();
+  if (!storage) return null;
+  return storage.getItem(MASTER_PAIR_STORAGE_KEYS[domain]);
+}
+
+export function setMasterPairId(
+  pairId: string | null,
+  domain: LicenseAppDomain = 'ecology'
+): void {
   const storage = getSafeStorage();
   if (!storage) return;
   if (pairId) {
-    storage.setItem(MASTER_PAIR_STORAGE_KEY, pairId);
+    storage.setItem(MASTER_PAIR_STORAGE_KEYS[domain], pairId);
   } else {
-    storage.removeItem(MASTER_PAIR_STORAGE_KEY);
+    storage.removeItem(MASTER_PAIR_STORAGE_KEYS[domain]);
   }
   dispatchLicenseChangeEvent();
 }
@@ -120,12 +170,12 @@ export const SCOPES_INFO: Record<LicenseScope, ScopeInfo> = {
     id: 'basement',
     title: 'Эколого-экономическое обоснование',
     description:
-      'Разблокирует изменение параметров и расчёт разделов 6–7: экономический ущерб, налоги, сверхлимитные штрафы, эксплуатационные затраты, Э₀, Эₓ и сравнение систем очистки.',
+      'Разблокирует изменение параметров и расчёт разделов 6–7: экономический ущерб, налоги, сверхлимитные штрафы, эксплуатационные затраты, Э₀, Эₓ и срок окупаемости.',
     features: [
       'Расчёт предотвращённого экономического ущерба по методике Б. М. Хрусталёва',
       'Расчёт экологических налогов и 15-кратных штрафов при превышении НДВ',
       'Расчёт мощности тягодутьевого оборудования, амортизации, ремонта и Зтек',
-      'Сравнительная оценка эффективности (Э₀, Эₓ, срок окупаемости) 3 сценариев очистки',
+      'Расчёт показателей эффективности принятого варианта очистки газов (Зтек, Ток, Э₀, Эₓ)',
       'Совместно с 1-м ключом открывает скачивание полного отчёта Word (.docx)',
     ],
   },
@@ -294,7 +344,10 @@ export function formatBasementPreview(ov?: Partial<CalculationOverrides> | null)
 /**
  * Генерация уникального читаемого ключа лицензии (соответствует ^[A-Z0-9\-]+$)
  */
-export function generateLicenseKey(scope: LicenseScope): string {
+export function generateLicenseKey(
+  scope: LicenseScope,
+  domain: LicenseAppDomain = 'ecology'
+): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const randomGroup = (len: number) => {
     const bytes = new Uint8Array(len);
@@ -309,7 +362,14 @@ export function generateLicenseKey(scope: LicenseScope): string {
     }
     return res;
   };
-  const prefix = scope === 'cipher' ? 'ECOL' : 'ECOB';
+  const prefix =
+    domain === 'teplofizika'
+      ? scope === 'cipher'
+        ? 'CIPHER'
+        : 'BASEMENT'
+      : scope === 'cipher'
+      ? 'ECOL'
+      : 'ECOB';
   return `${prefix}-${randomGroup(4)}-${randomGroup(4)}-${randomGroup(4)}`;
 }
 
@@ -326,25 +386,36 @@ export function generatePairId(): string {
   return `pair_${Date.now().toString(36)}_${hex}`;
 }
 
-/**
- * Нормализация и вычисление доменно-изолированного SHA-256 хеша для введенного ключа «Инженерной экологии»
- */
-export async function hashLicenseKey(rawKey: string): Promise<string> {
-  const normalized = rawKey.trim().toUpperCase();
-  const salted = `${ECOLOGY_KEY_DOMAIN_SALT}${normalized}`;
+export async function sha256Hex(input: string): Promise<string> {
   if (typeof crypto !== 'undefined' && crypto.subtle) {
     const encoder = new TextEncoder();
-    const data = encoder.encode(salted);
+    const data = encoder.encode(input);
     const digestBuffer = await crypto.subtle.digest('SHA-256', data);
     const hashArray = Array.from(new Uint8Array(digestBuffer));
     return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 
   let h = 0;
-  for (let i = 0; i < salted.length; i++) {
-    h = (Math.imul(31, h) + salted.charCodeAt(i)) | 0;
+  for (let i = 0; i < input.length; i++) {
+    h = (Math.imul(31, h) + input.charCodeAt(i)) | 0;
   }
   return `fallback_${h}`;
+}
+
+/**
+ * Нормализация и вычисление доменно-изолированного SHA-256 хеша для введенного ключа «Инженерной экологии»
+ */
+export async function hashLicenseKey(rawKey: string): Promise<string> {
+  const normalized = rawKey.trim().toUpperCase();
+  return sha256Hex(`${ECOLOGY_KEY_DOMAIN_SALT}${normalized}`);
+}
+
+/**
+ * Нормализация и вычисление классического (без доменной соли) SHA-256 хеша для ключей «Теплофизики»
+ */
+export async function hashTeplofizikaLicenseKey(rawKey: string): Promise<string> {
+  const normalized = rawKey.trim().toUpperCase();
+  return sha256Hex(normalized);
 }
 
 // --- Работа с постоянным хранилищем снимков по хешу ключа ---
@@ -439,7 +510,8 @@ export function writeLocalAdminLicenses(map: Record<string, ManagedLicenseRecord
 export function getAllLocalManagedLicenses(): ManagedLicenseRecord[] {
   const localMap = readLocalAdminLicenses();
   const snapshotsMap = readKeySnapshotsMap();
-  const masterPairId = getMasterPairId();
+  const ecologyMasterPairId = getMasterPairId('ecology');
+  const teplofizikaMasterPairId = getMasterPairId('teplofizika');
   const merged = new Map<string, ManagedLicenseRecord>();
 
   // Сначала встроенные ключи (если ещё не переопределены)
@@ -450,6 +522,7 @@ export function getAllLocalManagedLicenses(): ManagedLicenseRecord[] {
       keyCode: b.code,
       ownerName: b.ownerName,
       scope: b.scope,
+      appDomain: 'ecology',
       pairId: b.pairId,
       active: true,
       activated: Boolean(snap),
@@ -465,7 +538,7 @@ export function getAllLocalManagedLicenses(): ManagedLicenseRecord[] {
           : null,
       isBuiltIn: true,
       archived: false,
-      isMaster: Boolean(masterPairId && b.pairId === masterPairId),
+      isMaster: Boolean(ecologyMasterPairId && b.pairId === ecologyMasterPairId),
       adminRevision: 0,
       source: 'local',
     });
@@ -473,13 +546,16 @@ export function getAllLocalManagedLicenses(): ManagedLicenseRecord[] {
 
   for (const rec of Object.values(localMap)) {
     const snap = snapshotsMap[rec.keyHash];
+    const domain = inferLicenseAppDomain(rec);
+    const domainMasterPairId = domain === 'ecology' ? ecologyMasterPairId : teplofizikaMasterPairId;
     merged.set(rec.keyHash, {
       ...rec,
+      appDomain: domain,
       archived: Boolean(rec.archived),
       isMaster:
         rec.isMaster !== undefined
           ? Boolean(rec.isMaster)
-          : Boolean(masterPairId && rec.pairId === masterPairId),
+          : Boolean(domainMasterPairId && rec.pairId === domainMasterPairId),
       locked: rec.locked || Boolean(snap?.locked && rec.adminRevision === 0),
       cipherSnapshot:
         rec.scope === 'cipher'
@@ -500,18 +576,20 @@ export function getAllLocalManagedLicenses(): ManagedLicenseRecord[] {
 
 export async function createLocalLicensePair(
   ownerName: string,
-  notes = ''
+  notes = '',
+  domain: LicenseAppDomain = 'ecology'
 ): Promise<{ cipher: ManagedLicenseRecord; basement: ManagedLicenseRecord }> {
   const cleanName = ownerName.trim().slice(0, 120) || 'Без имени';
   const cleanNotes = notes.trim().slice(0, 300);
   const pairId = generatePairId();
   const now = new Date().toISOString();
 
-  const cipherCode = generateLicenseKey('cipher');
-  const basementCode = generateLicenseKey('basement');
+  const cipherCode = generateLicenseKey('cipher', domain);
+  const basementCode = generateLicenseKey('basement', domain);
+  const hashFn = domain === 'teplofizika' ? hashTeplofizikaLicenseKey : hashLicenseKey;
   const [cipherHash, basementHash] = await Promise.all([
-    hashLicenseKey(cipherCode),
-    hashLicenseKey(basementCode),
+    hashFn(cipherCode),
+    hashFn(basementCode),
   ]);
 
   const cipherRec: ManagedLicenseRecord = {
@@ -519,6 +597,7 @@ export async function createLocalLicensePair(
     keyCode: cipherCode,
     ownerName: cleanName,
     scope: 'cipher',
+    appDomain: domain,
     pairId,
     active: true,
     activated: false,
@@ -540,6 +619,7 @@ export async function createLocalLicensePair(
     keyCode: basementCode,
     ownerName: cleanName,
     scope: 'basement',
+    appDomain: domain,
     pairId,
     active: true,
     activated: false,
@@ -631,14 +711,21 @@ export function upsertLocalAdminLicense(record: ManagedLicenseRecord): void {
  * Назначение или снятие мастер-лицензии в локальном реестре (поддерживает и встроенные пары).
  * Мастер-лицензия открывает оба раздела без фиксации и без паролей на экспорт/слои.
  */
-export function setLocalMasterPair(pairId: string | null): void {
+export function setLocalMasterPair(
+  pairId: string | null,
+  domain: LicenseAppDomain = 'ecology'
+): void {
   const storage = getSafeStorage();
   const map = readLocalAdminLicenses();
   const all = getAllLocalManagedLicenses();
   const now = new Date().toISOString();
 
   for (const keyHash of Object.keys(map)) {
-    if (map[keyHash].isMaster && map[keyHash].pairId !== pairId) {
+    if (
+      map[keyHash].isMaster &&
+      inferLicenseAppDomain(map[keyHash]) === domain &&
+      map[keyHash].pairId !== pairId
+    ) {
       map[keyHash] = {
         ...map[keyHash],
         isMaster: false,
@@ -649,9 +736,10 @@ export function setLocalMasterPair(pairId: string | null): void {
 
   if (pairId) {
     for (const rec of all) {
-      if (rec.pairId === pairId) {
+      if (rec.pairId === pairId && inferLicenseAppDomain(rec) === domain) {
         map[rec.keyHash] = {
           ...(map[rec.keyHash] ?? rec),
+          appDomain: domain,
           isMaster: true,
           updatedAt: now,
           source: 'local',
@@ -664,26 +752,28 @@ export function setLocalMasterPair(pairId: string | null): void {
 
   if (storage) {
     if (pairId) {
-      storage.setItem(MASTER_PAIR_STORAGE_KEY, pairId);
+      storage.setItem(MASTER_PAIR_STORAGE_KEYS[domain], pairId);
     } else {
-      storage.removeItem(MASTER_PAIR_STORAGE_KEY);
+      storage.removeItem(MASTER_PAIR_STORAGE_KEYS[domain]);
     }
 
-    // Синхронизируем активные локальные сессии в текущем браузере
-    for (const scope of ['cipher', 'basement'] as const) {
-      const ses = getActiveLicenseSession(scope);
-      if (ses && !ses.isCloud) {
-        const rec = map[ses.keyHash];
-        const nextMaster = Boolean(rec?.isMaster && rec.active !== false);
-        if (Boolean(ses.isMaster) !== nextMaster) {
-          storage.setItem(
-            STORAGE_KEYS[scope],
-            JSON.stringify({ ...ses, isMaster: nextMaster })
-          );
-        }
-        if (nextMaster) {
-          clearCalculationLock('cipher');
-          clearCalculationLock('basement');
+    // Синхронизируем активные локальные сессии в текущем браузере только для раздела «Инженерная экология»
+    if (domain === 'ecology') {
+      for (const scope of ['cipher', 'basement'] as const) {
+        const ses = getActiveLicenseSession(scope);
+        if (ses && !ses.isCloud) {
+          const rec = map[ses.keyHash];
+          const nextMaster = Boolean(rec?.isMaster && rec.active !== false);
+          if (Boolean(ses.isMaster) !== nextMaster) {
+            storage.setItem(
+              STORAGE_KEYS[scope],
+              JSON.stringify({ ...ses, isMaster: nextMaster })
+            );
+          }
+          if (nextMaster) {
+            clearCalculationLock('cipher');
+            clearCalculationLock('basement');
+          }
         }
       }
     }
@@ -719,13 +809,14 @@ export function deleteLocalAdminLicense(keyHash: string): void {
   const existing = map[keyHash];
   if (existing) {
     const deletedPairId = existing.pairId;
+    const domain = inferLicenseAppDomain(existing);
     delete map[keyHash];
     writeLocalAdminLicenses(map);
     const session = getActiveLicenseSession(existing.scope);
     if (session && session.keyHash === keyHash) {
       clearLicense(existing.scope);
     }
-    const masterPairId = getMasterPairId();
+    const masterPairId = getMasterPairId(domain);
     if (
       masterPairId &&
       masterPairId === deletedPairId &&
@@ -733,7 +824,7 @@ export function deleteLocalAdminLicense(keyHash: string): void {
       !BUILT_IN_KEYS.some((b) => b.pairId === deletedPairId)
     ) {
       const storage = getSafeStorage();
-      storage?.removeItem(MASTER_PAIR_STORAGE_KEY);
+      storage?.removeItem(MASTER_PAIR_STORAGE_KEYS[domain]);
     }
   }
   clearSavedKeySnapshot(keyHash);
@@ -899,6 +990,12 @@ export async function activateLicense(
 
   // Если ключ есть в локальном админ-реестре
   if (localRec) {
+    if (localRec.appDomain === 'teplofizika') {
+      return {
+        success: false,
+        message: 'Этот ключ относится к разделу «Теплофизика» и не действует в «Инженерной экологии».',
+      };
+    }
     if (!localRec.active) {
       return {
         success: false,
@@ -1176,7 +1273,8 @@ export function subscribeLicenseChanges(callback: () => void): () => void {
       e.key === STORAGE_KEYS.cipher ||
       e.key === STORAGE_KEYS.basement ||
       e.key === LOCAL_ADMIN_LICENSES_KEY ||
-      e.key === MASTER_PAIR_STORAGE_KEY
+      e.key === MASTER_PAIR_STORAGE_KEYS.ecology ||
+      e.key === MASTER_PAIR_STORAGE_KEYS.teplofizika
     ) {
       callback();
     }

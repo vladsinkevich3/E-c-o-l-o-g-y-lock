@@ -8,6 +8,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   hashLicenseKey,
+  hashTeplofizikaLicenseKey,
+  inferLicenseAppDomain,
+  getMasterPairId,
   VALID_HASHES,
   activateLicense,
   clearLicense,
@@ -444,5 +447,60 @@ test('Архив лицензий: скрытие без отключения, �
   assert.equal(restored.active, true);
   assert.equal(restored.cipherSnapshot?.cityCode, 'Г27');
 });
+
+test('Разделение лицензий и независимый выбор Мастер-лицензии для «Инженерной экологии» и «Теплофизики»', async () => {
+  installMemoryLocalStorage();
+
+  // Создаём пару для «Инженерной экологии» и пару для «Теплофизики»
+  const ecoPair = await createLocalLicensePair('Студент Экология', 'ЭКО', 'ecology');
+  const tepPair = await createLocalLicensePair('Студент Теплофизика', 'ТЕП', 'teplofizika');
+
+  assert.equal(ecoPair.cipher.appDomain, 'ecology');
+  assert.equal(ecoPair.basement.appDomain, 'ecology');
+  assert.match(ecoPair.cipher.keyCode, /^ECOL-/);
+  assert.match(ecoPair.basement.keyCode, /^ECOB-/);
+  assert.equal(ecoPair.cipher.keyHash, await hashLicenseKey(ecoPair.cipher.keyCode));
+
+  assert.equal(tepPair.cipher.appDomain, 'teplofizika');
+  assert.equal(tepPair.basement.appDomain, 'teplofizika');
+  assert.match(tepPair.cipher.keyCode, /^CIPHER-/);
+  assert.match(tepPair.basement.keyCode, /^BASEMENT-/);
+  assert.equal(tepPair.cipher.keyHash, await hashTeplofizikaLicenseKey(tepPair.cipher.keyCode));
+
+  // inferLicenseAppDomain корректно определяет раздел
+  assert.equal(inferLicenseAppDomain(ecoPair.cipher), 'ecology');
+  assert.equal(inferLicenseAppDomain(tepPair.cipher), 'teplofizika');
+
+  // Ключ теплофизики не активируется в Инженерной экологии
+  const tepRejected = await activateLicense('cipher', tepPair.cipher.keyCode);
+  assert.equal(tepRejected.success, false);
+
+  // Назначаем мастера для Экологии и мастера для Теплофизики независимо
+  setLocalMasterPair(ecoPair.cipher.pairId, 'ecology');
+  setLocalMasterPair(tepPair.cipher.pairId, 'teplofizika');
+
+  assert.equal(getMasterPairId('ecology'), ecoPair.cipher.pairId);
+  assert.equal(getMasterPairId('teplofizika'), tepPair.cipher.pairId);
+
+  const all = getAllLocalManagedLicenses();
+  assert.equal(all.find((r) => r.keyHash === ecoPair.cipher.keyHash)?.isMaster, true);
+  assert.equal(all.find((r) => r.keyHash === tepPair.cipher.keyHash)?.isMaster, true);
+
+  // Снятие мастера в Теплофизике НЕ сбрасывает мастер в Экологии
+  setLocalMasterPair(null, 'teplofizika');
+  assert.equal(getMasterPairId('ecology'), ecoPair.cipher.pairId);
+  assert.equal(getMasterPairId('teplofizika'), null);
+
+  const afterClearTep = getAllLocalManagedLicenses();
+  assert.equal(afterClearTep.find((r) => r.keyHash === ecoPair.cipher.keyHash)?.isMaster, true);
+  assert.equal(afterClearTep.find((r) => r.keyHash === tepPair.cipher.keyHash)?.isMaster, false);
+
+  // Снятие мастера в Экологии оставляет Теплофизику нетронутой
+  setLocalMasterPair(tepPair.cipher.pairId, 'teplofizika');
+  setLocalMasterPair(null, 'ecology');
+  assert.equal(getMasterPairId('ecology'), null);
+  assert.equal(getMasterPairId('teplofizika'), tepPair.cipher.pairId);
+});
+
 
 

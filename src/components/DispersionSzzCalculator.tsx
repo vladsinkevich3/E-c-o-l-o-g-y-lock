@@ -23,6 +23,7 @@ interface DispersionSzzCalculatorProps {
   onChangeCipher: (next: DecodedCipher) => void;
   onOpenOverridesEditor: () => void;
   isCipherLicensed: boolean;
+  isCipherLocked?: boolean;
 }
 
 export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = ({
@@ -31,6 +32,7 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
   onChangeCipher,
   onOpenOverridesEditor,
   isCipherLicensed,
+  isCipherLocked = false,
 }) => {
   const { section5, section4, inputs, city } = calc;
 
@@ -44,7 +46,7 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
     controlPointY?: number;
     windSpeedMode?: 'u_m' | 'u_avg';
   }) => {
-    if (!isCipherLicensed) return;
+    if (!isCipherLicensed || isCipherLocked) return;
     onChangeCipher({
       ...cipher,
       overrides: { ...(cipher.overrides || {}), ...patch },
@@ -136,7 +138,7 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
                 value={inputs.controlPointX}
                 min={10}
                 max={20000}
-                disabled={!isCipherLicensed}
+                disabled={!isCipherLicensed || isCipherLocked}
                 onChange={(v) => v !== undefined && patchControlPoint({ controlPointX: v })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
               />
@@ -147,7 +149,7 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
                 value={inputs.controlPointY}
                 min={0}
                 max={5000}
-                disabled={!isCipherLicensed}
+                disabled={!isCipherLicensed || isCipherLocked}
                 onChange={(v) => v !== undefined && patchControlPoint({ controlPointY: v })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
               />
@@ -157,9 +159,9 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
               <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
                 <button
                   type="button"
-                  disabled={!isCipherLicensed}
+                  disabled={!isCipherLicensed || isCipherLocked}
                   onClick={() => patchControlPoint({ windSpeedMode: 'u_m' })}
-                  className={`py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                  className={`py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer disabled:opacity-50 ${
                     inputs.windSpeedMode === 'u_m'
                       ? 'bg-emerald-600 text-white'
                       : 'text-slate-400 hover:text-white'
@@ -169,9 +171,9 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
                 </button>
                 <button
                   type="button"
-                  disabled={!isCipherLicensed}
+                  disabled={!isCipherLicensed || isCipherLocked}
                   onClick={() => patchControlPoint({ windSpeedMode: 'u_avg' })}
-                  className={`py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                  className={`py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer disabled:opacity-50 ${
                     inputs.windSpeedMode === 'u_avg'
                       ? 'bg-emerald-600 text-white'
                       : 'text-slate-400 hover:text-white'
@@ -211,7 +213,7 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
             <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
               <div className="text-sky-300 font-sans font-semibold">1. Координаты максимума Xм и Cм:</div>
               <div>
-                uм = {section4.v_m > 2 ? 'vм·(1 + 0,12·f^(1/12))' : 'vм'} = <b className="text-white">{section5.u_m.toFixed(3)} м/с</b>
+                uм = {section4.v_m > 2 ? 'vм·(1 + 0,12·√f)' : 'vм'} = <b className="text-white">{section5.u_m.toFixed(3)} м/с</b>
               </div>
               <div>
                 d = {section4.v_m <= 0.5 ? '2,48·(1+0,28·∛f)' : section4.v_m <= 2 ? '4,95·(1+0,28·∛f)' : '7·√vм·(1+0,28·∛f)'} = <b className="text-white">{section5.d_coef.toFixed(3)}</b>
@@ -236,7 +238,13 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
                 X/Xм = {inputs.controlPointX} / {section5.X_m.toFixed(1)} = {section5.xRatio.toFixed(3)}
               </div>
               <div>
-                S₁ = {section5.xRatio <= 1 ? '3(X/Xм)⁴−8(X/Xм)³+6(X/Xм)²' : '1,13/(0,13(X/Xм)²+1)'} ={' '}
+                S₁ = {section5.xRatio <= 1
+                  ? '3(X/Xм)⁴−8(X/Xм)³+6(X/Xм)²'
+                  : section5.xRatio <= 8
+                  ? '1,13/(0,13(X/Xм)²+1)'
+                  : section4.dominant.F <= 1.5
+                  ? '(X/Xм)/(3,58(X/Xм)²−35,2(X/Xм)+120)'
+                  : '1/(0,1(X/Xм)²+2,47(X/Xм)−17,8)'} ={' '}
                 <b className="text-white">{section5.S1.toFixed(4)}</b>
               </div>
               <div>

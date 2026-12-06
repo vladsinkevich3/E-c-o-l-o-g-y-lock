@@ -29,12 +29,15 @@ import {
 import type { DecodedCipher, CalculationOverrides } from './decodeCipher';
 import {
   LicenseScope,
+  LicenseAppDomain,
   ActivationResult,
   ManagedLicenseRecord,
   SCOPES_INFO,
   BUILT_IN_KEYS,
   VALID_HASHES,
   hashLicenseKey,
+  hashTeplofizikaLicenseKey,
+  inferLicenseAppDomain,
   generateLicenseKey,
   generatePairId,
   activateLicense as activateLicenseLocal,
@@ -56,6 +59,7 @@ const ADMIN_LICENSES_COL = 'admin_licenses';
 interface CloudLicenseStateDoc {
   keyHash: string;
   scope: LicenseScope;
+  appDomain?: LicenseAppDomain;
   pairId: string;
   active: boolean;
   activated: boolean;
@@ -77,6 +81,7 @@ interface CloudAdminLicenseMetaDoc {
   keyCode: string;
   ownerName: string;
   scope: LicenseScope;
+  appDomain?: LicenseAppDomain;
   pairId: string;
   active: boolean;
   notes?: string;
@@ -132,6 +137,12 @@ export async function activateLicenseWithCloud(
       const snap = await getDoc(doc(db, LICENSES_COL, keyHash));
       if (snap.exists()) {
         const data = snap.data() as CloudLicenseStateDoc;
+        if (data.appDomain === 'teplofizika') {
+          return {
+            success: false,
+            message: 'Этот ключ относится к разделу «Теплофизика» и не действует в «Инженерной экологии».',
+          };
+        }
         const isKeyMaster = Boolean(data.isMaster);
 
         if (data.active === false) {
@@ -512,6 +523,7 @@ function mergeAdminAndStateDocs(
       keyCode: meta?.keyCode ?? builtIn?.code ?? `${keyHash.slice(0, 12).toUpperCase()}...`,
       ownerName: meta?.ownerName ?? builtIn?.ownerName ?? 'Неизвестный пользователь',
       scope,
+      appDomain: meta?.appDomain ?? state?.appDomain ?? (builtIn ? 'ecology' : undefined),
       pairId: meta?.pairId ?? state?.pairId ?? builtIn?.pairId ?? keyHash.slice(0, 12),
       active: state ? state.active : meta?.active ?? true,
       activated: state?.activated ?? false,
@@ -600,7 +612,8 @@ export function subscribeAdminCloudLicenses(
 
 export async function createLicensePairCloud(
   ownerName: string,
-  notes = ''
+  notes = '',
+  domain: LicenseAppDomain = 'ecology'
 ): Promise<{ cipherCode: string; basementCode: string; pairId: string }> {
   const uid = requireCloudAdminUid();
   if (!db) throw new Error('Firestore не инициализирован.');
@@ -610,57 +623,72 @@ export async function createLicensePairCloud(
   const cleanNotes = notes.trim().slice(0, 300);
 
   const pairId = generatePairId();
-  const cipherCode = generateLicenseKey('cipher');
-  const basementCode = generateLicenseKey('basement');
+  const cipherCode = generateLicenseKey('cipher', domain);
+  const basementCode = generateLicenseKey('basement', domain);
+  const hashFn = domain === 'teplofizika' ? hashTeplofizikaLicenseKey : hashLicenseKey;
   const [cipherHash, basementHash] = await Promise.all([
-    hashLicenseKey(cipherCode),
-    hashLicenseKey(basementCode),
+    hashFn(cipherCode),
+    hashFn(basementCode),
   ]);
 
-  const batch = writeBatch(db);
-  const now = serverTimestamp();
+  const buildCreateBatch = (includeAppDomain: boolean) => {
+    const batch = writeBatch(db!);
+    const now = serverTimestamp();
 
-  const items: Array<{ scope: LicenseScope; code: string; hash: string }> = [
-    { scope: 'cipher', code: cipherCode, hash: cipherHash },
-    { scope: 'basement', code: basementCode, hash: basementHash },
-  ];
+    const items: Array<{ scope: LicenseScope; code: string; hash: string }> = [
+      { scope: 'cipher', code: cipherCode, hash: cipherHash },
+      { scope: 'basement', code: basementCode, hash: basementHash },
+    ];
 
-  for (const item of items) {
-    const metaPayload: Record<string, unknown> = {
-      keyHash: item.hash,
-      keyCode: item.code,
-      ownerName: cleanName,
-      scope: item.scope,
-      pairId,
-      active: true,
-      isBuiltIn: false,
-      createdBy: uid,
-      createdAt: now,
-      updatedAt: now,
-    };
-    if (cleanNotes) metaPayload.notes = cleanNotes;
+    for (const item of items) {
+      const metaPayload: Record<string, unknown> = {
+        keyHash: item.hash,
+        keyCode: item.code,
+        ownerName: cleanName,
+        scope: item.scope,
+        pairId,
+        active: true,
+        isBuiltIn: false,
+        createdBy: uid,
+        createdAt: now,
+        updatedAt: now,
+      };
+      if (includeAppDomain) metaPayload.appDomain = domain;
+      if (cleanNotes) metaPayload.notes = cleanNotes;
 
-    const statePayload: Record<string, unknown> = {
-      keyHash: item.hash,
-      scope: item.scope,
-      pairId,
-      active: true,
-      activated: false,
-      locked: false,
-      rawCipherPreview: '',
-      adminRevision: 0,
-      createdBy: uid,
-      createdAt: now,
-      updatedAt: now,
-    };
+      const statePayload: Record<string, unknown> = {
+        keyHash: item.hash,
+        scope: item.scope,
+        pairId,
+        active: true,
+        activated: false,
+        locked: false,
+        rawCipherPreview: '',
+        adminRevision: 0,
+        createdBy: uid,
+        createdAt: now,
+        updatedAt: now,
+      };
+      if (includeAppDomain) statePayload.appDomain = domain;
 
-    batch.set(doc(db, ADMIN_LICENSES_COL, item.hash), metaPayload);
-    batch.set(doc(db, LICENSES_COL, item.hash), statePayload);
-  }
+      batch.set(doc(db!, ADMIN_LICENSES_COL, item.hash), metaPayload);
+      batch.set(doc(db!, LICENSES_COL, item.hash), statePayload);
+    }
+
+    return batch;
+  };
 
   try {
-    await batch.commit();
+    await buildCreateBatch(true).commit();
   } catch (error) {
+    if (isPermissionOrOfflineError(error).isPermissionDenied) {
+      try {
+        await buildCreateBatch(false).commit();
+        return { cipherCode, basementCode, pairId };
+      } catch (retryError) {
+        handleFirestoreError(retryError, OperationType.CREATE, `${ADMIN_LICENSES_COL}/${cipherHash}`);
+      }
+    }
     handleFirestoreError(error, OperationType.CREATE, `${ADMIN_LICENSES_COL}/${cipherHash}`);
   }
 
@@ -676,49 +704,65 @@ export async function seedBuiltInLicensesCloud(): Promise<number> {
 
   const existingSnap = await getDocs(query(collection(db, LICENSES_COL), limit(200)));
   const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+  const pendingBuiltIns = BUILT_IN_KEYS.filter((b) => !existingIds.has(b.hash));
 
-  const batch = writeBatch(db);
-  const now = serverTimestamp();
-  let added = 0;
+  const buildSeedBatch = (includeAppDomain: boolean) => {
+    const batch = writeBatch(db!);
+    const now = serverTimestamp();
 
-  for (const b of BUILT_IN_KEYS) {
-    if (existingIds.has(b.hash)) continue;
-    added++;
-    batch.set(doc(db, ADMIN_LICENSES_COL, b.hash), {
-      keyHash: b.hash,
-      keyCode: b.code,
-      ownerName: b.ownerName,
-      scope: b.scope,
-      pairId: b.pairId,
-      active: true,
-      isBuiltIn: true,
-      createdBy: uid,
-      createdAt: now,
-      updatedAt: now,
-    });
-    batch.set(doc(db, LICENSES_COL, b.hash), {
-      keyHash: b.hash,
-      scope: b.scope,
-      pairId: b.pairId,
-      active: true,
-      activated: false,
-      locked: false,
-      rawCipherPreview: '',
-      adminRevision: 0,
-      createdBy: uid,
-      createdAt: now,
-      updatedAt: now,
-    });
-  }
+    for (const b of pendingBuiltIns) {
+      const metaPayload: Record<string, unknown> = {
+        keyHash: b.hash,
+        keyCode: b.code,
+        ownerName: b.ownerName,
+        scope: b.scope,
+        pairId: b.pairId,
+        active: true,
+        isBuiltIn: true,
+        createdBy: uid,
+        createdAt: now,
+        updatedAt: now,
+      };
+      if (includeAppDomain) metaPayload.appDomain = 'ecology';
 
-  if (added > 0) {
+      const statePayload: Record<string, unknown> = {
+        keyHash: b.hash,
+        scope: b.scope,
+        pairId: b.pairId,
+        active: true,
+        activated: false,
+        locked: false,
+        rawCipherPreview: '',
+        adminRevision: 0,
+        createdBy: uid,
+        createdAt: now,
+        updatedAt: now,
+      };
+      if (includeAppDomain) statePayload.appDomain = 'ecology';
+
+      batch.set(doc(db!, ADMIN_LICENSES_COL, b.hash), metaPayload);
+      batch.set(doc(db!, LICENSES_COL, b.hash), statePayload);
+    }
+
+    return batch;
+  };
+
+  if (pendingBuiltIns.length > 0) {
     try {
-      await batch.commit();
+      await buildSeedBatch(true).commit();
     } catch (error) {
+      if (isPermissionOrOfflineError(error).isPermissionDenied) {
+        try {
+          await buildSeedBatch(false).commit();
+          return pendingBuiltIns.length;
+        } catch (retryError) {
+          handleFirestoreError(retryError, OperationType.CREATE, ADMIN_LICENSES_COL);
+        }
+      }
       handleFirestoreError(error, OperationType.CREATE, ADMIN_LICENSES_COL);
     }
   }
-  return added;
+  return pendingBuiltIns.length;
 }
 
 export async function setLicensesActiveCloud(
@@ -780,14 +824,19 @@ export async function setLicensesArchivedCloud(
  */
 export async function setMasterPairCloud(
   allRecords: ManagedLicenseRecord[],
-  targetPairId: string | null
+  targetPairId: string | null,
+  domain: LicenseAppDomain = 'ecology'
 ): Promise<void> {
   requireCloudAdminUid();
   if (!db) return;
 
-  const toClear = allRecords.filter((r) => r.isMaster && r.pairId !== targetPairId);
+  const toClear = allRecords.filter(
+    (r) => r.isMaster && inferLicenseAppDomain(r) === domain && r.pairId !== targetPairId
+  );
   const toSet = targetPairId
-    ? allRecords.filter((r) => r.pairId === targetPairId && !r.isMaster)
+    ? allRecords.filter(
+        (r) => r.pairId === targetPairId && inferLicenseAppDomain(r) === domain && !r.isMaster
+      )
     : [];
 
   if (toClear.length === 0 && toSet.length === 0) return;
@@ -826,26 +875,28 @@ export async function setMasterPairCloud(
     handleFirestoreError(error, OperationType.UPDATE, `${LICENSES_COL}/${firstHash}`);
   }
 
-  // Немедленно обновляем активную облачную сессию в текущем браузере, если она затронута
-  const clearedSet = new Set(toClear.map((r) => r.keyHash));
-  const setSet = new Set(toSet.map((r) => r.keyHash));
-  for (const scope of ['cipher', 'basement'] as const) {
-    const ses = getActiveLicenseSession(scope);
-    if (!ses) continue;
-    if (setSet.has(ses.keyHash)) {
-      clearCalculationLock('cipher');
-      clearCalculationLock('basement');
-      saveActiveLicenseSession(scope, ses.keyHash, {
-        isCloud: true,
-        adminRevision: (ses.adminRevision ?? 0) + 1,
-        isMaster: true,
-      });
-    } else if (clearedSet.has(ses.keyHash)) {
-      saveActiveLicenseSession(scope, ses.keyHash, {
-        isCloud: true,
-        adminRevision: (ses.adminRevision ?? 0) + 1,
-        isMaster: false,
-      });
+  // Немедленно обновляем активную облачную сессию в текущем браузере только для раздела «Инженерная экология»
+  if (domain === 'ecology') {
+    const clearedSet = new Set(toClear.map((r) => r.keyHash));
+    const setSet = new Set(toSet.map((r) => r.keyHash));
+    for (const scope of ['cipher', 'basement'] as const) {
+      const ses = getActiveLicenseSession(scope);
+      if (!ses) continue;
+      if (setSet.has(ses.keyHash)) {
+        clearCalculationLock('cipher');
+        clearCalculationLock('basement');
+        saveActiveLicenseSession(scope, ses.keyHash, {
+          isCloud: true,
+          adminRevision: (ses.adminRevision ?? 0) + 1,
+          isMaster: true,
+        });
+      } else if (clearedSet.has(ses.keyHash)) {
+        saveActiveLicenseSession(scope, ses.keyHash, {
+          isCloud: true,
+          adminRevision: (ses.adminRevision ?? 0) + 1,
+          isMaster: false,
+        });
+      }
     }
   }
 

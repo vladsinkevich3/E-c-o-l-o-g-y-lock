@@ -56,6 +56,11 @@
           "description": "License access scope.",
           "enum": ["cipher", "basement"]
         },
+        "appDomain": {
+          "type": "string",
+          "description": "Application domain isolating Engineering Ecology and Teplofizika licenses.",
+          "enum": ["ecology", "teplofizika"]
+        },
         "pairId": {
           "type": "string",
           "description": "Identifier grouping a user's paired cipher and basement licenses.",
@@ -120,6 +125,11 @@
           "type": "string",
           "description": "License access scope.",
           "enum": ["cipher", "basement"]
+        },
+        "appDomain": {
+          "type": "string",
+          "description": "Application domain isolating Engineering Ecology and Teplofizika licenses.",
+          "enum": ["ecology", "teplofizika"]
         },
         "pairId": {
           "type": "string",

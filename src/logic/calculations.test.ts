@@ -78,6 +78,10 @@ test('Парсер и форматер шифра задания «Инжене�
 test('Эталонный расчёт: Хабаровск, уголь ДМ Горловский, циклон ЦН-15 (разделы 3–7)', () => {
   const calc = calculateCoursework(KHABAROVSK_DM_CIPHER);
 
+  // Исходные параметры варианта ДМ (Хабаровск): w0 = 5.7 м/с, Y = 297 м
+  assert.equal(calc.inputs.gasVelocity, 5.7);
+  assert.equal(calc.inputs.controlPointY, 297);
+
   // Раздел 3
   assert.ok(Math.abs(calc.section3.B_sec - 267.3611) < 0.05);
   assert.ok(Math.abs(calc.section3.B_hour - 962.5) < 0.5);
@@ -93,9 +97,18 @@ test('Эталонный расчёт: Хабаровск, уголь ДМ Го�
   assert.ok(ash.M_gs < ash.M_gs_noCleanup);
   assert.ok(Math.abs(ash.M_gs - ash.M_gs_noCleanup * (1 - 0.78)) < 1e-6);
 
-  // Раздел 4
+  // Раздел 4 (проверка R_i и R_p без лишнего деления на 1000)
   assert.ok(calc.section4.L_d > 3 && calc.section4.L_d < 12);
   assert.ok(calc.section4.D_stack > 0.8 && calc.section4.D_stack < 2.2);
+  const expectedAshR =
+    (calc.section4.D_stack / (calc.inputs.stackHeight + calc.section4.D_stack)) *
+    (ash.C_mgm3 / ash.pdkMr);
+  assert.ok(Math.abs(ash.R_i - expectedAshR) < 1e-6);
+  assert.ok(ash.R_i > 10, `R_i золы должен иметь порядок десятков/сотен, получено ${ash.R_i}`);
+  const expectedGp7R =
+    (calc.section4.D_stack / (calc.inputs.stackHeight + calc.section4.D_stack)) *
+    (calc.section4.group7.C_p_mgm3 / calc.section4.group7.pdkMr);
+  assert.ok(Math.abs(calc.section4.group7.R_p - expectedGp7R) < 1e-6);
   assert.ok(calc.section4.group7.M_p_gs > no2.M_gs);
   assert.ok(['group7', 'ash', 'co'].includes(calc.section4.dominant.id));
 
@@ -116,13 +129,35 @@ test('Эталонный расчёт: Хабаровск, уголь ДМ Го�
   assert.ok(calc.section5.axialCurve.length > 20);
   assert.ok(calc.section5.transverseCurve.length > 20);
 
-  // Разделы 6–7
+  // Проверка ОНД-86 для u_m (sqrt(f) при v_m > 2) и ветви S1 при X / X_m > 8 (F <= 1.5 и F > 1.5)
+  if (calc.section4.v_m > 2.0) {
+    const expectedUm = calc.section4.v_m * (1 + 0.12 * Math.sqrt(calc.section4.f_param));
+    assert.ok(Math.abs(calc.section5.u_m - expectedUm) < 1e-6);
+  }
+  const farCalcF1 = calculateCoursework({
+    ...KHABAROVSK_DM_CIPHER,
+    overrides: {
+      ...KHABAROVSK_DM_CIPHER.overrides,
+      controlPointX: calc.section5.X_m * 10,
+    },
+  });
+  assert.ok(farCalcF1.section5.xRatio > 8);
+  const xr10 = farCalcF1.section5.xRatio;
+  if (farCalcF1.section4.dominant.F <= 1.5) {
+    const expectedS1LowF = xr10 / (3.58 * xr10 ** 2 - 35.2 * xr10 + 120);
+    assert.ok(Math.abs(farCalcF1.section5.S1 - expectedS1LowF) < 1e-6);
+  } else {
+    const expectedS1HighF = 1 / (0.1 * xr10 ** 2 + 2.47 * xr10 - 17.8);
+    assert.ok(Math.abs(farCalcF1.section5.S1 - expectedS1HighF) < 1e-6);
+  }
+
+  // Разделы 6–7 (без сравнения вариантов газоочистки — только принятый проект)
   assert.ok(calc.section6.phi > 1);
   assert.ok(calc.section6.fDamage > 0 && calc.section6.fDamage < 1);
   assert.ok(calc.section6.preventedDamage > 0);
   assert.ok(calc.section6.sumTotalDamage_noCleanup > calc.section6.sumTotalDamage_actual);
+  assert.ok(calc.section7.Z_cap > 0);
   assert.ok(calc.section7.Z_tek > 0);
-  assert.ok(calc.section7.scenarios.length >= 2);
   assert.equal(
     calc.section7.E_h,
     calc.section7.E_o - calc.section7.Z_cap * calc.section7.normEfficiency
@@ -202,10 +237,13 @@ test('Генераторы 7 векторных диаграмм SVG рисую�
   }
 });
 
-test('Экспорт Excel (.xlsx): 10 листов, чистые формулы и встроенные графики ОНД-86', async () => {
+test('Экспорт Excel (.xlsx): 9 листов (без сравнения вариантов), чистые формулы и графики ОНД-86', async () => {
   const calc = calculateCoursework(KHABAROVSK_DM_CIPHER);
   const wb = await buildCourseworkWorkbook(calc);
   const sheetNames = wb.worksheets.map((w) => w.name);
+
+  assert.equal(wb.worksheets.length, 9);
+  assert.ok(!sheetNames.includes('Сравнение_Вариантов'), 'Лист сравнения вариантов должен быть удалён');
 
   for (const expected of [
     'Исходные_и_Климат',
@@ -213,7 +251,6 @@ test('Экспорт Excel (.xlsx): 10 листов, чистые формулы
     'Анализ_и_НДВ',
     'КОП_СЗЗ_ОНД86',
     'Экономика_Разд6_7',
-    'Сравнение_Вариантов',
     'Справ_Города',
     'Справ_Топливо',
     'Справ_Оборудование',

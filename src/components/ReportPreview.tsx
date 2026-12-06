@@ -767,7 +767,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
           <p className="text-xs text-justify indent-7">
             Для каждого загрязняющего вещества определяются концентрация в устье трубы Cᵢ = 1000·Mᵢ/Lд,
             необходимый объём воздуха для разбавления Lпᵢ = 1000·Mᵢ/ПДКмрᵢ, кратность превышения ПДК на выходе
-            Rᵢ = (D / (H + D)) · (Cᵢ / (1000·ПДКмрᵢ)) и комплексный показатель опасности Πᵢ = Lпᵢ · Rᵢ. Для
+            Rᵢ = (D / (H + D)) · (Cᵢ / ПДКмрᵢ) и комплексный показатель опасности Πᵢ = Lпᵢ · Rᵢ. Для
             веществ, обладающих эффектом суммации (группа суммации №7: NO₂ + SO₂), приведение к диоксиду азота:
           </p>
           <FormulaBlock num="4.5">
@@ -1061,37 +1061,49 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             {section7.paybackYears !== null ? `; T_ок = З_кап / Э_о = ${fmtNum(section7.paybackYears, 2)} лет` : ''}
           </FormulaBlock>
 
-          <p className="text-xs font-semibold">Таблица 7.1 — Сравнение вариантов газоочистки котельной</p>
+          <p className="text-xs font-semibold">Таблица 7.1 — Технико-экономические показатели принятого газоочистного оборудования</p>
           <table className="w-full border-collapse border border-black text-[10px]">
             <thead>
               <tr className="bg-gray-100">
-                <th className="border border-black px-1.5 py-1 text-left">Вариант</th>
-                <th className="border border-black px-1.5 py-1 text-center">ηз, %</th>
-                <th className="border border-black px-1.5 py-1 text-center">Зола, т/г</th>
-                <th className="border border-black px-1.5 py-1 text-center">Полн. ущерб</th>
-                <th className="border border-black px-1.5 py-1 text-center">Упред, у.е./г</th>
-                <th className="border border-black px-1.5 py-1 text-center">Зтек, у.е./г</th>
-                <th className="border border-black px-1.5 py-1 text-center">Зкап, у.е.</th>
-                <th className="border border-black px-1.5 py-1 text-center">Эх, у.е./г</th>
+                <th className="border border-black px-1.5 py-1 text-left">Наименование показателя</th>
+                <th className="border border-black px-1.5 py-1 text-center">Обозначение</th>
+                <th className="border border-black px-1.5 py-1 text-center">Значение</th>
+                <th className="border border-black px-1.5 py-1 text-center">Ед. изм.</th>
               </tr>
             </thead>
             <tbody>
-              {section7.scenarios.map((sc) => (
-                <tr key={sc.id} className={sc.isCurrent ? 'bg-blue-50 font-semibold' : ''}>
-                  <td className="border border-black px-1.5 py-1">{sc.title} ({sc.collectorName})</td>
-                  <td className="border border-black px-1.5 py-1 text-center">{fmtNum(sc.etaAsh * 100, 0)}</td>
-                  <td className="border border-black px-1.5 py-1 text-center">{fmtNum(sc.ashEmission_tpy, 2)}</td>
-                  <td className="border border-black px-1.5 py-1 text-center">{fmtNum(sc.totalEcoDamage, 1)}</td>
-                  <td className="border border-black px-1.5 py-1 text-center">{fmtNum(sc.preventedDamage, 1)}</td>
-                  <td className="border border-black px-1.5 py-1 text-center">{fmtNum(sc.annualOperatingCost, 1)}</td>
-                  <td className="border border-black px-1.5 py-1 text-center">{fmtTrim(sc.capitalCost, 0)}</td>
-                  <td className="border border-black px-1.5 py-1 text-center font-bold">{fmtNum(sc.netEffect_Eh, 1)}</td>
+              {[
+                ['Принятый газоочистной аппарат', '—', collector.name, '—'],
+                ['КПД улавливания твёрдых частиц', 'ηз', fmtNum(collector.etaAsh * 100, 1), '%'],
+                ['Гидравлическое сопротивление', 'ΔP', fmtTrim(collector.deltaP, 0), 'Па'],
+                ['Капитальные вложения на газоочистку', 'Зкап', fmtTrim(section7.Z_cap, 0), 'у.е.'],
+                ['Установленная мощность вентилятора', 'Nу', fmtNum(section7.N_u_kW, 2), 'кВт'],
+                ['Годовой расход электроэнергии', 'Nг', fmtNum(section7.N_g_kWh, 0), 'кВт·ч/год'],
+                ['Годовые затраты на электроэнергию', 'Зэ', fmtNum(section7.Z_e, 1), 'у.е./год'],
+                ['Амортизационные отчисления', 'За', fmtNum(section7.Z_a, 1), 'у.е./год'],
+                ['Затраты на текущий ремонт', 'Зр', fmtNum(section7.Z_r, 1), 'у.е./год'],
+                ['Суммарные эксплуатационные затраты', 'Зтек', fmtNum(section7.Z_tek, 1), 'у.е./год'],
+                ['Предотвращённый экономический ущерб', 'Упред', fmtNum(section6.preventedDamage, 1), 'у.е./год'],
+                ['Общий экономический эффект', 'Эо', fmtNum(section7.E_o, 1), 'у.е./год'],
+                ['Хозрасчётный экономический эффект', 'Эх', fmtNum(section7.E_h, 1), 'у.е./год'],
+                [
+                  'Срок окупаемости капитальных вложений',
+                  'Ток',
+                  section7.paybackYears !== null ? fmtNum(section7.paybackYears, 2) : 'не окупается',
+                  section7.paybackYears !== null ? 'лет' : '—',
+                ],
+              ].map(([name, sym, val, unit]) => (
+                <tr key={name} className={sym === 'Эх' ? 'bg-blue-50 font-bold' : ''}>
+                  <td className="border border-black px-1.5 py-1">{name}</td>
+                  <td className="border border-black px-1.5 py-1 text-center">{sym}</td>
+                  <td className="border border-black px-1.5 py-1 text-center font-semibold">{val}</td>
+                  <td className="border border-black px-1.5 py-1 text-center">{unit}</td>
                 </tr>
               ))}
             </tbody>
           </table>
 
-          <ReportFigure svg={econSvg} caption="Рисунок 7.1 — Сравнение вариантов газоочистки по ущербу и эффекту Эх" />
+          <ReportFigure svg={econSvg} caption="Рисунок 7.1 — Эколого-экономические показатели принятого проекта (ущерб, затраты и эффект Эх)" />
         </GostSheet>
 
         {/* ЛИСТ 11: ЗАКЛЮЧЕНИЕ И СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ */}

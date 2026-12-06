@@ -177,7 +177,7 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
                 Управление доступом и лицензиями
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Автономная система доступа (2 независимых ключа)
+                Ключи «Инженерной экологии» (ECOL-* / ECOB-*); ключи от «Теплофизики» здесь не действуют
               </p>
             </div>
           </div>

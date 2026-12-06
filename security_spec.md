@@ -11,7 +11,7 @@
 5. **Capability Lookup by 256-bit Hash**: Single-document `get` on `/licenses/{keyHash}` requires a valid 64-character lowercase SHA-256 hex ID (`^[a-f0-9]{64}$`).
 6. **Terminal State Locking**: Once a license holder locks `locked == true` on `/licenses/{keyHash}`, only an admin can unlock it (`locked: false`) or change immutable core cipher fields (`rawCipher`, `cityCode`, `floorsCount`, `wallCode`, `roofCode`, `basementCode`, `insulationCode`, `windowCode`).
 7. **Disabled License Immutability**: If `existing().active == false`, non-admin clients cannot perform any update action (`activate`, `lock`, or `tuneAllowedParams`).
-8. **Strict Key & Timestamp Validation**: Every `create` enforces `hasAll` + `hasOnly` and `createdAt == request.time && updatedAt == request.time`. Every `update` wraps logic in `isValidLicenseState(incoming())` / `isValidAdminLicenseMeta(incoming())`, requires `affectedKeys().hasOnly(...)`, preserves immutable fields (`keyHash`, `scope`, `pairId`, `createdBy`, `createdAt`), and enforces `updatedAt == request.time`.
+8. **Strict Key & Timestamp Validation**: Every `create` enforces `hasAll` + `hasOnly` and `createdAt == request.time && updatedAt == request.time`. Every `update` wraps logic in `isValidLicenseState(incoming())` / `isValidAdminLicenseMeta(incoming())`, requires `affectedKeys().hasOnly(...)`, preserves immutable fields (`keyHash`, `scope`, `appDomain`, `pairId`, `createdBy`, `createdAt`), and enforces `updatedAt == request.time`.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads (Must Return PERMISSION_DENIED)
 

@@ -43,6 +43,10 @@ service cloud.firestore {
       return scope == 'cipher' || scope == 'basement';
     }
 
+    function isValidAppDomain(domain) {
+      return domain == 'ecology' || domain == 'teplofizika';
+    }
+
     function isAdmin() {
       return isVerifiedUser() && (
         request.auth.token.email == 'vladsinkevich3@gmail.com' ||
@@ -61,7 +65,7 @@ service cloud.firestore {
           'active', 'createdBy', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'keyHash', 'keyCode', 'ownerName', 'scope', 'pairId',
+          'keyHash', 'keyCode', 'ownerName', 'scope', 'appDomain', 'pairId',
           'active', 'notes', 'isBuiltIn', 'archived', 'isMaster',
           'createdBy', 'createdAt', 'updatedAt'
         ])
@@ -70,6 +74,7 @@ service cloud.firestore {
         && isValidKeyCode(data.keyCode)
         && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120
         && isValidScope(data.scope)
+        && (!('appDomain' in data) || isValidAppDomain(data.appDomain))
         && isValidPairId(data.pairId)
         && data.active is bool
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
@@ -87,7 +92,7 @@ service cloud.firestore {
           'locked', 'adminRevision', 'createdBy', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'keyHash', 'scope', 'pairId', 'active', 'activated',
+          'keyHash', 'scope', 'appDomain', 'pairId', 'active', 'activated',
           'activatedAt', 'locked', 'lockedAt', 'rawCipherPreview',
           'cipherSnapshot', 'basementOverrides', 'isMaster', 'adminRevision',
           'createdBy', 'createdAt', 'updatedAt'
@@ -95,6 +100,7 @@ service cloud.firestore {
         && data.keyHash == keyHash
         && isValidKeyHash(data.keyHash)
         && isValidScope(data.scope)
+        && (!('appDomain' in data) || isValidAppDomain(data.appDomain))
         && isValidPairId(data.pairId)
         && data.active is bool
         && data.activated is bool
@@ -114,6 +120,7 @@ service cloud.firestore {
     function hasImmutableLicenseFieldsUnchanged() {
       return incoming().keyHash == existing().keyHash
         && incoming().scope == existing().scope
+        && optMapKeyEq(incoming(), existing(), 'appDomain')
         && incoming().pairId == existing().pairId
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt;
@@ -267,6 +274,7 @@ service cloud.firestore {
         && incoming().keyHash == existing().keyHash
         && incoming().keyCode == existing().keyCode
         && incoming().scope == existing().scope
+        && optMapKeyEq(incoming(), existing(), 'appDomain')
         && incoming().pairId == existing().pairId
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt

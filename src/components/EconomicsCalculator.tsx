@@ -22,7 +22,7 @@ import {
   DecodedCipher,
   EcologyEconomicsOverrides,
 } from '../logic/decodeCipher';
-import { COLLECTORS_CATALOG, TERRITORY_ZONES } from '../data/ecologyCatalog';
+import { TERRITORY_ZONES } from '../data/ecologyCatalog';
 import { generateEconomicsChartSvg } from './EcologyDiagrams';
 import { SvgDiagramFrame } from './SvgDiagramFrame';
 import { NumericInput } from './NumericInput';
@@ -39,25 +39,6 @@ export function extractEconomicsOverrides(
     economicsOverrides: JSON.parse(
       JSON.stringify(overrides.economicsOverrides)
     ) as EcologyEconomicsOverrides,
-  };
-}
-
-export function preserveLockedEconomicsOverrides(
-  committed: CalculationOverrides | undefined,
-  next: CalculationOverrides | undefined
-): CalculationOverrides | undefined {
-  // После фиксации второго ключа базовые ставки территории (δ, γ) и сравнительный аппарат сохраняются,
-  // а тарифы и коэффициенты расчёта могут просматриваться.
-  const baseEcon = committed?.economicsOverrides || {};
-  const nextEcon = next?.economicsOverrides || {};
-  return {
-    ...(next || {}),
-    economicsOverrides: {
-      ...nextEcon,
-      gamma: baseEcon.gamma ?? nextEcon.gamma,
-      delta: baseEcon.delta ?? nextEcon.delta,
-      zoneId: baseEcon.zoneId ?? nextEcon.zoneId,
-    },
   };
 }
 
@@ -109,24 +90,17 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
       );
       return;
     }
+    if (isEconomicsLocked) {
+      return;
+    }
     const nextEcon: EcologyEconomicsOverrides = {
       ...activeEconOv,
       ...patch,
     };
-    if (isEconomicsLocked) {
-      onChangeCipher({
-        ...cipher,
-        overrides: {
-          ...(cipher.overrides || {}),
-          economicsOverrides: nextEcon,
-        },
-      });
-    } else {
-      onChangeDraftOverrides({
-        ...draftOverrides,
-        economicsOverrides: nextEcon,
-      });
-    }
+    onChangeDraftOverrides({
+      ...draftOverrides,
+      economicsOverrides: nextEcon,
+    });
   };
 
   if (!isEconomicsLicensed) {
@@ -286,7 +260,7 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
       {/* Настройка коэффициентов разделов 6–7 */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
         <h3 className="text-sm font-bold text-white">Параметры расчёта ущерба, налогов и затрат</h3>
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
           <div className="col-span-2 space-y-1">
             <label className="text-slate-400 block">Тип территории (табл. 6.17)</label>
             <select
@@ -336,6 +310,7 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
               value={activeEconOv.electricityPrice ?? section7.electricityPrice}
               min={0.01}
               max={5}
+              disabled={isEconomicsLocked}
               onChange={(v) => patchEcon({ electricityPrice: v })}
               className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono"
             />
@@ -347,6 +322,7 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
               value={activeEconOv.collectorCapitalCost ?? section7.Z_cap}
               min={0}
               max={1000000}
+              disabled={isEconomicsLocked}
               onChange={(v) => patchEcon({ collectorCapitalCost: v })}
               className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono"
             />
@@ -358,26 +334,10 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
               value={activeEconOv.collectorDeltaP ?? collector.deltaP}
               min={0}
               max={10000}
+              disabled={isEconomicsLocked}
               onChange={(v) => patchEcon({ collectorDeltaP: v })}
               className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono"
             />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-slate-400 block">Альтернатива</label>
-            <select
-              value={activeEconOv.compareCollectorId ?? 'electrofilter'}
-              onChange={(e) => patchEcon({ compareCollectorId: e.target.value })}
-              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-white"
-            >
-              {Object.values(COLLECTORS_CATALOG)
-                .filter((c) => c.id !== 'none')
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.shortName} ({(c.etaAsh * 100).toFixed(0)}%)
-                  </option>
-                ))}
-            </select>
           </div>
         </div>
       </div>
@@ -445,55 +405,61 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
         </div>
       </div>
 
-      {/* Сравнительный график и таблица сценариев */}
+      {/* Показатели раздела 7 и диаграмма проекта */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
           <h3 className="text-sm font-bold text-white">
-            Сравнение 3 сценариев газоочистки (Раздел 7)
+            Таблица 7.1. Технико-экономические показатели принятого газоочистного оборудования
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="py-2 pr-2">Вариант</th>
-                  <th className="py-2 px-2 text-right">ηз</th>
-                  <th className="py-2 px-2 text-right">Зкап</th>
-                  <th className="py-2 px-2 text-right">Зтек</th>
-                  <th className="py-2 px-2 text-right">Упред</th>
-                  <th className="py-2 pl-2 text-right">Эффект Эх</th>
+                  <th className="py-2 pr-2">Показатель</th>
+                  <th className="py-2 px-2 text-center">Обозн.</th>
+                  <th className="py-2 px-2 text-right">Значение</th>
+                  <th className="py-2 pl-2 text-right">Ед. изм.</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70 font-mono">
-                {section7.scenarios.map((sc) => (
+              <tbody className="divide-y divide-slate-800/70">
+                {[
+                  ['КПД улавливания твёрдых частиц', 'ηз', `${(collector.etaAsh * 100).toFixed(1)}`, '%'],
+                  ['Гидравлическое сопротивление', 'ΔP', `${collector.deltaP.toFixed(0)}`, 'Па'],
+                  ['Капитальные вложения на газоочистку', 'Зкап', `${section7.Z_cap.toFixed(0)}`, 'у.е.'],
+                  ['Установленная мощность вентилятора', 'Nу', `${section7.N_u_kW.toFixed(2)}`, 'кВт'],
+                  ['Годовой расход электроэнергии', 'Nг', `${section7.N_g_kWh.toFixed(0)}`, 'кВт·ч/год'],
+                  ['Затраты на электроэнергию', 'Зэ', `${section7.Z_e.toFixed(1)}`, 'у.е./год'],
+                  ['Амортизационные отчисления', 'За', `${section7.Z_a.toFixed(1)}`, 'у.е./год'],
+                  ['Затраты на текущий ремонт', 'Зр', `${section7.Z_r.toFixed(1)}`, 'у.е./год'],
+                  ['Суммарные эксплуатационные затраты', 'Зтек', `${section7.Z_tek.toFixed(1)}`, 'у.е./год'],
+                  ['Предотвращённый экономический ущерб', 'Упред', `${section6.preventedDamage.toFixed(1)}`, 'у.е./год'],
+                  ['Общий экономический эффект', 'Эо', `${section7.E_o.toFixed(1)}`, 'у.е./год'],
+                  ['Хозрасчётный экономический эффект', 'Эх', `${section7.E_h.toFixed(1)}`, 'у.е./год'],
+                  [
+                    'Срок окупаемости капвложений',
+                    'Ток',
+                    section7.paybackYears !== null ? `${section7.paybackYears.toFixed(2)}` : 'не окупается',
+                    section7.paybackYears !== null ? 'лет' : '—',
+                  ],
+                ].map(([label, sym, val, unit]) => (
                   <tr
-                    key={sc.id}
-                    className={sc.isCurrent ? 'bg-emerald-950/25' : 'hover:bg-slate-800/30'}
+                    key={sym}
+                    className={sym === 'Эх' ? 'bg-emerald-950/25 font-bold' : 'hover:bg-slate-800/30'}
                   >
-                    <td className="py-2.5 pr-2 font-sans font-semibold text-white">
-                      {sc.collectorName}
-                      {sc.isCurrent && (
-                        <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                          Принят
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-slate-300">
-                      {(sc.etaAsh * 100).toFixed(0)}%
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-slate-300">{sc.capitalCost}</td>
-                    <td className="py-2.5 px-2 text-right text-amber-300">
-                      {sc.annualOperatingCost.toFixed(1)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-sky-300">
-                      {sc.preventedDamage.toFixed(1)}
-                    </td>
+                    <td className="py-2 pr-2 text-slate-200">{label}</td>
+                    <td className="py-2 px-2 text-center font-mono text-slate-400">{sym}</td>
                     <td
-                      className={`py-2.5 pl-2 text-right font-bold ${
-                        sc.netEffect_Eh > 0 ? 'text-emerald-400' : 'text-slate-400'
+                      className={`py-2 px-2 text-right font-mono font-semibold ${
+                        sym === 'Эх'
+                          ? section7.isEconomicallyEffective
+                            ? 'text-emerald-400'
+                            : 'text-rose-400'
+                          : 'text-white'
                       }`}
                     >
-                      {sc.netEffect_Eh.toFixed(1)}
+                      {val}
                     </td>
+                    <td className="py-2 pl-2 text-right text-slate-400">{unit}</td>
                   </tr>
                 ))}
               </tbody>
@@ -521,10 +487,10 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
         </div>
 
         <SvgDiagramFrame
-          title="Эколого-экономическое сравнение вариантов очистки"
-          subtitle="Полный ущерб, предотвращённый ущерб и чистый хозрасчётный эффект Эх"
+          title="Эколого-экономические показатели принятого проекта (разд. 6–7)"
+          subtitle="Полный ущерб до и после очистки, предотвращённый ущерб Упред, затраты Зтек и эффект Эх"
           svg={econSvg}
-          fileName={`economics_comparison_${calc.city.id}`}
+          fileName={`economics_project_${calc.city.id}`}
         />
       </div>
     </div>

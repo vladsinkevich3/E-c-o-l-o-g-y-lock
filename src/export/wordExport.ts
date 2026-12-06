@@ -376,7 +376,7 @@ export async function buildCourseworkWordDocument(
   );
   const econDrawing = await makeDrawingBlocks(
     generateEconomicsChartSvg(calc, 'light'),
-    'Рисунок 7.1 — Сравнение вариантов газоочистки по ущербу и эффекту Эх',
+    'Рисунок 7.1 — Эколого-экономические показатели принятого проекта (ущерб, затраты и эффект Эх)',
     680,
     340
   );
@@ -963,7 +963,7 @@ export async function buildCourseworkWordDocument(
         ? `Срок окупаемости капитальных вложений составляет T_ок = З_кап / Э_о = ${fmtNum(section7.paybackYears, 2)} лет.`
         : undefined
     ),
-    pTableCaption('Таблица 7.1 — Сравнение вариантов газоочистки котельной'),
+    pTableCaption('Таблица 7.1 — Технико-экономические показатели принятого газоочистного оборудования'),
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
       layout: TableLayoutType.FIXED,
@@ -972,33 +972,41 @@ export async function buildCourseworkWordDocument(
         new TableRow({
           tableHeader: true,
           children: [
-            makeCell('Вариант', { header: true, widthPct: 24 }),
-            makeCell('ηз, %', { header: true, widthPct: 8 }),
-            makeCell('Зола, т/г', { header: true, widthPct: 11 }),
-            makeCell('Полн. ущерб', { header: true, widthPct: 12 }),
-            makeCell('Упред, у.е./г', { header: true, widthPct: 12 }),
-            makeCell('Зтек, у.е./г', { header: true, widthPct: 11 }),
-            makeCell('Зкап, у.е.', { header: true, widthPct: 10 }),
-            makeCell('Эх, у.е./г', { header: true, widthPct: 12 }),
+            makeCell('Наименование показателя', { header: true, widthPct: 48 }),
+            makeCell('Обозначение', { header: true, widthPct: 14 }),
+            makeCell('Значение', { header: true, widthPct: 22 }),
+            makeCell('Ед. изм.', { header: true, widthPct: 16 }),
           ],
         }),
-        ...section7.scenarios.map(
-          (sc) =>
+        ...[
+          ['Принятый газоочистной аппарат', '—', collector.name, '—'],
+          ['КПД улавливания твёрдых частиц', 'ηз', fmtNum(collector.etaAsh * 100, 1), '%'],
+          ['Гидравлическое сопротивление', 'ΔP', fmtTrim(collector.deltaP, 0), 'Па'],
+          ['Капитальные вложения на газоочистку', 'Зкап', fmtTrim(section7.Z_cap, 0), 'у.е.'],
+          ['Установленная мощность вентилятора', 'Nу', fmtNum(section7.N_u_kW, 2), 'кВт'],
+          ['Годовой расход электроэнергии', 'Nг', fmtNum(section7.N_g_kWh, 0), 'кВт·ч/год'],
+          ['Годовые затраты на электроэнергию', 'Зэ', fmtNum(section7.Z_e, 1), 'у.е./год'],
+          ['Амортизационные отчисления', 'За', fmtNum(section7.Z_a, 1), 'у.е./год'],
+          ['Затраты на текущий ремонт', 'Зр', fmtNum(section7.Z_r, 1), 'у.е./год'],
+          ['Суммарные эксплуатационные затраты', 'Зтек', fmtNum(section7.Z_tek, 1), 'у.е./год'],
+          ['Предотвращённый экономический ущерб', 'Упред', fmtNum(section6.preventedDamage, 1), 'у.е./год'],
+          ['Общий экономический эффект', 'Эо', fmtNum(section7.E_o, 1), 'у.е./год'],
+          ['Хозрасчётный экономический эффект', 'Эх', fmtNum(section7.E_h, 1), 'у.е./год'],
+          [
+            'Срок окупаемости капитальных вложений',
+            'Ток',
+            section7.paybackYears !== null ? fmtNum(section7.paybackYears, 2) : 'не окупается',
+            section7.paybackYears !== null ? 'лет' : '—',
+          ],
+        ].map(
+          ([name, sym, val, unit]) =>
             new TableRow({
               cantSplit: true,
               children: [
-                makeCell(`${sc.title} (${sc.collectorName})`, {
-                  align: AlignmentType.LEFT,
-                  bold: sc.isCurrent,
-                  sizePt: 9.5,
-                }),
-                makeCell(fmtNum(sc.etaAsh * 100, 0), { sizePt: 9.5 }),
-                makeCell(fmtNum(sc.ashEmission_tpy, 2), { sizePt: 9.5 }),
-                makeCell(fmtNum(sc.totalEcoDamage, 1), { sizePt: 9.5 }),
-                makeCell(fmtNum(sc.preventedDamage, 1), { sizePt: 9.5 }),
-                makeCell(fmtNum(sc.annualOperatingCost, 1), { sizePt: 9.5 }),
-                makeCell(fmtTrim(sc.capitalCost, 0), { sizePt: 9.5 }),
-                makeCell(fmtNum(sc.netEffect_Eh, 1), { bold: true, sizePt: 9.5 }),
+                makeCell(name, { align: AlignmentType.LEFT, sizePt: 9.5, bold: sym === 'Эх' }),
+                makeCell(sym, { sizePt: 9.5 }),
+                makeCell(val, { bold: true, sizePt: 9.5 }),
+                makeCell(unit, { sizePt: 9.5 }),
               ],
             })
         ),

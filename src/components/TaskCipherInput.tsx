@@ -165,13 +165,6 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
       return;
     }
     if (isCipherLocked) {
-      // После фиксации разрешаем тонкую подстройку параметров режима и контрольной точки,
-      // сохраняя неизменным ядро шифра (город, топливо, топка, золоуловитель).
-      const next: DecodedCipher = {
-        ...cipher,
-        overrides: { ...(cipher.overrides || {}), ...patch },
-      };
-      onChangeCipher(next);
       return;
     }
     updateDraft((prev) => ({
@@ -481,7 +474,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 value={ov.cityA ?? selectedCity.A}
                 min={100}
                 max={300}
-                disabled={!isCipherLicensed}
+                disabled={isCipherLocked || !isCipherLicensed}
                 onChange={(val) => patchOverrides({ cityA: val })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white"
               />
@@ -493,7 +486,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 value={ov.cityTv ?? selectedCity.t_v}
                 min={5}
                 max={45}
-                disabled={!isCipherLicensed}
+                disabled={isCipherLocked || !isCipherLicensed}
                 onChange={(val) => patchOverrides({ cityTv: val })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white"
               />
@@ -505,7 +498,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 value={ov.cityUavg ?? selectedCity.u_avg}
                 min={0.5}
                 max={15}
-                disabled={!isCipherLicensed}
+                disabled={isCipherLocked || !isCipherLicensed}
                 onChange={(val) => patchOverrides({ cityUavg: val })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white"
               />
@@ -517,7 +510,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 value={ov.cityEtaP ?? selectedCity.eta_p}
                 min={1.0}
                 max={3.0}
-                disabled={!isCipherLicensed}
+                disabled={isCipherLocked || !isCipherLicensed}
                 onChange={(val) => patchOverrides({ cityEtaP: val })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white"
               />
@@ -532,7 +525,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 <span>Роза ветров по 8 румбам, % (ср. P₀ = 12.5%)</span>
               </span>
               <div className="flex items-center gap-2">
-                {Math.abs(roseSum - 100) > 0.2 && isCipherLicensed && (
+                {Math.abs(roseSum - 100) > 0.2 && isCipherLicensed && !isCipherLocked && (
                   <button
                     type="button"
                     onClick={() => patchOverrides({ windRoseOverride: normalizeWindRose(currentRose) })}
@@ -560,7 +553,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                     value={currentRose[dir]}
                     min={0}
                     max={100}
-                    disabled={!isCipherLicensed}
+                    disabled={isCipherLocked || !isCipherLicensed}
                     onChange={(val) => {
                       if (val === undefined) return;
                       patchOverrides({
@@ -631,7 +624,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   value={ov.fuelWp ?? selectedFuel.Wp}
                   min={0}
                   max={80}
-                  disabled={!isCipherLicensed}
+                  disabled={isCipherLocked || !isCipherLicensed}
                   onChange={(v) => patchOverrides({ fuelWp: v })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
@@ -642,7 +635,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   value={ov.fuelAp ?? selectedFuel.Ap}
                   min={0}
                   max={70}
-                  disabled={!isCipherLicensed}
+                  disabled={isCipherLocked || !isCipherLicensed}
                   onChange={(v) => patchOverrides({ fuelAp: v })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
@@ -653,7 +646,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   value={ov.fuelSp ?? selectedFuel.Sp}
                   min={0}
                   max={10}
-                  disabled={!isCipherLicensed}
+                  disabled={isCipherLocked || !isCipherLicensed}
                   onChange={(v) => patchOverrides({ fuelSp: v })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
@@ -664,7 +657,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   value={ov.fuelQnp ?? selectedFuel.Qnp}
                   min={1}
                   max={60}
-                  disabled={!isCipherLicensed}
+                  disabled={isCipherLocked || !isCipherLicensed}
                   onChange={(v) => patchOverrides({ fuelQnp: v })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
@@ -675,7 +668,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   value={ov.fuelLg0 ?? selectedFuel.Lg0}
                   min={1}
                   max={25}
-                  disabled={!isCipherLicensed}
+                  disabled={isCipherLocked || !isCipherLicensed}
                   onChange={(v) => patchOverrides({ fuelLg0: v })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
@@ -721,7 +714,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   value={ov.furnaceF ?? selectedFurnace.f}
                   min={0}
                   max={0.05}
-                  disabled={!isCipherLicensed}
+                  disabled={isCipherLocked || !isCipherLicensed}
                   onChange={(v) => patchOverrides({ furnaceF: v })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
@@ -732,7 +725,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   value={ov.furnaceAlpha ?? selectedFurnace.alpha}
                   min={1}
                   max={3}
-                  disabled={!isCipherLicensed}
+                  disabled={isCipherLocked || !isCipherLicensed}
                   onChange={(v) => patchOverrides({ furnaceAlpha: v })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
@@ -743,7 +736,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   value={ov.furnaceQ3 ?? selectedFurnace.q3}
                   min={0}
                   max={10}
-                  disabled={!isCipherLicensed}
+                  disabled={isCipherLocked || !isCipherLicensed}
                   onChange={(v) => patchOverrides({ furnaceQ3: v })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
@@ -754,7 +747,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   value={ov.furnaceQ4 ?? selectedFurnace.q4}
                   min={0}
                   max={25}
-                  disabled={!isCipherLicensed}
+                  disabled={isCipherLocked || !isCipherLicensed}
                   onChange={(v) => patchOverrides({ furnaceQ4: v })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
@@ -765,7 +758,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   value={ov.furnaceEtaSO2 ?? selectedFurnace.etaSO2_furnace}
                   min={0}
                   max={0.9}
-                  disabled={!isCipherLicensed}
+                  disabled={isCipherLocked || !isCipherLicensed}
                   onChange={(v) => patchOverrides({ furnaceEtaSO2: v })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
@@ -820,7 +813,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 value={ov.fuelAnnual ?? 1540}
                 min={1}
                 max={1000000}
-                disabled={!isCipherLicensed}
+                disabled={isCipherLocked || !isCipherLicensed}
                 onChange={(v) => patchOverrides({ fuelAnnual: v })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
               />
@@ -832,7 +825,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 value={ov.operatingHours ?? 1600}
                 min={10}
                 max={8760}
-                disabled={!isCipherLicensed}
+                disabled={isCipherLocked || !isCipherLicensed}
                 onChange={(v) => patchOverrides({ operatingHours: v })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
               />
@@ -844,7 +837,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 value={ov.stackHeight ?? 27}
                 min={5}
                 max={250}
-                disabled={!isCipherLicensed}
+                disabled={isCipherLocked || !isCipherLicensed}
                 onChange={(v) => patchOverrides({ stackHeight: v })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
               />
@@ -853,10 +846,10 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
             <div className="space-y-1">
               <label className="text-slate-400 block">Скорость газов w₀, м/с</label>
               <NumericInput
-                value={ov.gasVelocity ?? 5.2}
+                value={ov.gasVelocity ?? 5.7}
                 min={0.5}
                 max={40}
-                disabled={!isCipherLicensed}
+                disabled={isCipherLocked || !isCipherLicensed}
                 onChange={(v) => patchOverrides({ gasVelocity: v })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
               />
@@ -868,7 +861,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 value={ov.flueGasTemp ?? 480}
                 min={50}
                 max={900}
-                disabled={!isCipherLicensed}
+                disabled={isCipherLocked || !isCipherLicensed}
                 onChange={(v) => patchOverrides({ flueGasTemp: v })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
               />
@@ -880,7 +873,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 value={ov.controlPointX ?? 1210}
                 min={10}
                 max={20000}
-                disabled={!isCipherLicensed}
+                disabled={isCipherLocked || !isCipherLicensed}
                 onChange={(v) => patchOverrides({ controlPointX: v })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
               />
@@ -889,10 +882,10 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
             <div className="space-y-1">
               <label className="text-slate-400 block">Смещение от оси Y, м</label>
               <NumericInput
-                value={ov.controlPointY ?? 287}
+                value={ov.controlPointY ?? 297}
                 min={0}
                 max={5000}
-                disabled={!isCipherLicensed}
+                disabled={isCipherLocked || !isCipherLicensed}
                 onChange={(v) => patchOverrides({ controlPointY: v })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
               />
@@ -904,7 +897,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 value={ov.backgroundFraction ?? 0.1}
                 min={0}
                 max={0.9}
-                disabled={!isCipherLicensed}
+                disabled={isCipherLocked || !isCipherLicensed}
                 onChange={(v) => patchOverrides({ backgroundFraction: v })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
               />
@@ -914,7 +907,9 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
           <div className="pt-2 border-t border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
             <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
               <span className="text-slate-400 text-[10px] block">Секундный расход Bс</span>
-              <span className="text-white font-bold">{calc.section3.B_sec.toFixed(2)} г/с</span>
+              <span className="text-white font-bold">
+                {calc.section3.B_sec.toFixed(2)} {calc.fuel.isGas ? 'дм³/с' : 'г/с'}
+              </span>
             </div>
             <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
               <span className="text-slate-400 text-[10px] block">Мощность котлов Qp</span>
@@ -951,9 +946,10 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 <label className="text-slate-400 block mb-1">ФИО студента</label>
                 <input
                   type="text"
-                  value={cipher.studentName || ''}
+                  value={activeCipher.studentName || ''}
+                  disabled={isCipherLocked || !isCipherLicensed}
                   onChange={(e) => onUpdateStudentInfo({ studentName: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white disabled:opacity-60"
                   placeholder="Иванов И. И."
                 />
               </div>
@@ -962,9 +958,10 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   <label className="text-slate-400 block mb-1">Группа</label>
                   <input
                     type="text"
-                    value={cipher.groupName || ''}
+                    value={activeCipher.groupName || ''}
+                    disabled={isCipherLocked || !isCipherLicensed}
                     onChange={(e) => onUpdateStudentInfo({ groupName: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono disabled:opacity-60"
                     placeholder="11004224"
                   />
                 </div>
@@ -972,9 +969,10 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   <label className="text-slate-400 block mb-1">Проверил</label>
                   <input
                     type="text"
-                    value={cipher.reviewerName || ''}
+                    value={activeCipher.reviewerName || ''}
+                    disabled={isCipherLocked || !isCipherLicensed}
                     onChange={(e) => onUpdateStudentInfo({ reviewerName: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white disabled:opacity-60"
                     placeholder="Хрусталёв Б. М."
                   />
                 </div>

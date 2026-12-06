@@ -16,7 +16,6 @@ import {
   EconomicsCalculator,
   ECONOMICS_OVERRIDE_KEYS,
   extractEconomicsOverrides,
-  preserveLockedEconomicsOverrides,
 } from './components/EconomicsCalculator';
 import { EcologyDiagramsTab } from './components/EcologyDiagramsTab';
 import { ReportPreview } from './components/ReportPreview';
@@ -706,30 +705,34 @@ export default function App() {
       );
       return;
     }
+    if (!isUnrestricted && isCipherLocked) {
+      showToast('Вариант уже зафиксирован после расчёта и не может быть изменён.');
+      return;
+    }
     setCipher(newCipher);
     if (isUnrestricted) {
       setDraftCipher(newCipher);
       setEconomicsDraftOverrides(extractEconomicsOverrides(newCipher.overrides));
       return;
     }
-    if (isCipherLocked) {
-      setDraftCipher(newCipher);
-      if (!isApplyingRemoteRef.current) {
-        lockCalculation('cipher', newCipher, newCipher.rawCipher);
-        void syncLockToCloud('cipher', newCipher, newCipher.rawCipher, false);
-      }
-    } else {
-      setDraftCipher((prev) => ({
-        ...prev,
-        overrides: mirrorTuningOverrides(prev.overrides, newCipher.overrides),
-      }));
-    }
+    setDraftCipher((prev) => ({
+      ...prev,
+      overrides: mirrorTuningOverrides(prev.overrides, newCipher.overrides),
+    }));
   };
 
   // Редактирование параметров контрольной точки на вкладке 5 (ОНД-86)
   const handleDispersionPointChange = (newCipher: DecodedCipher) => {
     if (isUnrestricted) {
       handleCipherChange(newCipher);
+      return;
+    }
+    if (!effectiveCipherLicensed) {
+      requireCipherLicense('Для изменения контрольной точки активируйте ключ варианта.');
+      return;
+    }
+    if (isCipherLocked) {
+      showToast('Параметры расчёта и контрольной точки зафиксированы за ключом.');
       return;
     }
     const patch = (base: CalculationOverrides | undefined): CalculationOverrides | undefined =>
@@ -744,10 +747,6 @@ export default function App() {
       ...prev,
       overrides: patch(prev.overrides),
     }));
-    if (licenseStatus.cipher && isCipherLocked && !isApplyingRemoteRef.current) {
-      lockCalculation('cipher', patchedCipher, patchedCipher.rawCipher);
-      void syncLockToCloud('cipher', patchedCipher, patchedCipher.rawCipher, false);
-    }
   };
 
   const handleCommitCipher = () => {
@@ -808,15 +807,12 @@ export default function App() {
       requireCipherLicense('Для изменения данных студента активируйте ключ варианта.');
       return;
     }
+    if (!isUnrestricted && isCipherLocked) {
+      showToast('Данные варианта и титульного листа зафиксированы после расчёта.');
+      return;
+    }
     setDraftCipher((prev) => ({ ...prev, ...patch }));
-    setCipher((prev) => {
-      const updated = { ...prev, ...patch };
-      if (!isUnrestricted && isCipherLocked && !isApplyingRemoteRef.current) {
-        lockCalculation('cipher', updated, updated.rawCipher);
-        void syncLockToCloud('cipher', updated, updated.rawCipher, false);
-      }
-      return updated;
-    });
+    setCipher((prev) => ({ ...prev, ...patch }));
   };
 
   const handleEconomicsCipherChange = (newCipher: DecodedCipher) => {
@@ -824,21 +820,15 @@ export default function App() {
       requireBasementLicense('Для изменения экономических параметров активируйте второй ключ.');
       return;
     }
-    const safeOverrides = effectiveBasementLocked
-      ? preserveLockedEconomicsOverrides(cipher.overrides, newCipher.overrides)
-      : newCipher.overrides;
-    const safeCipher: DecodedCipher = { ...newCipher, overrides: safeOverrides };
-    setCipher(safeCipher);
-    const eOv = extractEconomicsOverrides(safeCipher.overrides);
-    setEconomicsDraftOverrides(eOv);
-    if (isUnrestricted) {
-      setDraftCipher(safeCipher);
+    if (!isUnrestricted && isBasementLocked) {
+      showToast('Экономические параметры (разделы 6–7) уже зафиксированы за ключом.');
       return;
     }
-    if (isBasementLocked && !isApplyingRemoteRef.current) {
-      const preview = formatBasementPreview(eOv);
-      lockCalculation('basement', eOv, preview);
-      void syncLockToCloud('basement', eOv, preview, false);
+    setCipher(newCipher);
+    const eOv = extractEconomicsOverrides(newCipher.overrides);
+    setEconomicsDraftOverrides(eOv);
+    if (isUnrestricted) {
+      setDraftCipher(newCipher);
     }
   };
 
@@ -1378,6 +1368,7 @@ export default function App() {
             cipher={cipher}
             onChangeCipher={handleCipherChange}
             onOpenOverridesEditor={() => setIsOverridesEditorOpen(true)}
+            isCipherLocked={effectiveCipherLocked}
           />
         )}
 
@@ -1395,6 +1386,7 @@ export default function App() {
             onChangeCipher={handleDispersionPointChange}
             onOpenOverridesEditor={() => setIsOverridesEditorOpen(true)}
             isCipherLicensed={effectiveCipherLicensed}
+            isCipherLocked={effectiveCipherLocked}
           />
         )}
 
@@ -1405,6 +1397,7 @@ export default function App() {
             draftOverrides={economicsDraftOverrides}
             onChangeCipher={handleEconomicsCipherChange}
             onChangeDraftOverrides={(nextOv) => {
+              if (!isUnrestricted && isBasementLocked) return;
               setEconomicsDraftOverrides(nextOv);
               if (isUnrestricted) {
                 setCipher((cur) => {
@@ -1511,6 +1504,8 @@ export default function App() {
         cipher={cipher}
         calc={calculation}
         isAdminMode={isUnrestricted}
+        isCipherLocked={effectiveCipherLocked}
+        isBasementLocked={effectiveBasementLocked}
         onUpdateCipher={(updated) => {
           if (isUnrestricted) {
             const adminUpdated: DecodedCipher = {
@@ -1528,52 +1523,39 @@ export default function App() {
             return;
           }
 
-          const nextOv = isBasementLocked
-            ? preserveLockedEconomicsOverrides(cipher.overrides, updated.overrides)
-            : updated.overrides;
+          if (isCipherLocked && isBasementLocked) {
+            showToast('Все параметры уже зафиксированы за ключом после расчёта.');
+            return;
+          }
 
-          const safeCipher: DecodedCipher = {
-            ...updated,
-            buildingType: cipher.buildingType,
-            ...(isCipherLocked
-              ? {
-                  rawCipher: cipher.rawCipher,
-                  cityCode: cipher.cityCode,
-                  floorsCount: cipher.floorsCount,
-                  wallCode: cipher.wallCode,
-                  roofCode: cipher.roofCode,
-                  basementCode: cipher.basementCode,
-                  insulationCode: cipher.insulationCode,
-                  windowCode: cipher.windowCode,
-                }
-              : {}),
-            overrides: nextOv,
-          };
+          const baseOverrides = isCipherLocked ? cipher.overrides : updated.overrides;
+          const econOverrides =
+            isBasementLocked || !effectiveBasementLicensed
+              ? extractEconomicsOverrides(cipher.overrides)
+              : extractEconomicsOverrides(updated.overrides);
+
+          const nextOv = mergeEconomicsOverrides(baseOverrides, econOverrides);
+
+          const safeCipher: DecodedCipher = isCipherLocked
+            ? {
+                ...cipher,
+                overrides: nextOv,
+              }
+            : {
+                ...updated,
+                buildingType: cipher.buildingType,
+                overrides: nextOv,
+              };
+
           setCipher(safeCipher);
-          if (isCipherLocked) {
-            setDraftCipher(safeCipher);
-            if (!isApplyingRemoteRef.current) {
-              lockCalculation('cipher', safeCipher, safeCipher.rawCipher);
-              void syncLockToCloud('cipher', safeCipher, safeCipher.rawCipher, false);
-            }
-          } else {
+          if (!isCipherLocked) {
             setDraftCipher((prev) => ({
               ...prev,
-              overrides: nextOv,
+              overrides: mergeEconomicsOverrides(updated.overrides, extractEconomicsOverrides(prev.overrides)),
             }));
           }
-          const prevCommittedEcon = extractEconomicsOverrides(cipher.overrides);
-          const eOv = extractEconomicsOverrides(safeCipher.overrides);
-          if (
-            isBasementLocked ||
-            JSON.stringify(eOv) !== JSON.stringify(prevCommittedEcon)
-          ) {
-            setEconomicsDraftOverrides(eOv);
-          }
-          if (isBasementLocked && !isApplyingRemoteRef.current) {
-            const preview = formatBasementPreview(eOv);
-            lockCalculation('basement', eOv, preview);
-            void syncLockToCloud('basement', eOv, preview, false);
+          if (!isBasementLocked && effectiveBasementLicensed) {
+            setEconomicsDraftOverrides(extractEconomicsOverrides(safeCipher.overrides));
           }
           showToast('Расчётные параметры обновлены!');
         }}

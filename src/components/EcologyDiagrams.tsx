@@ -614,7 +614,7 @@ export function generateTransversePlanSvg(
 }
 
 /**
- * Рисунок 6: Сравнительная диаграмма эколого-экономического ущерба и эффекта Эх (Без очистки / Принятый / Альтернатива η=98%)
+ * Рисунок 7: Эколого-экономические показатели принятого проекта на белом фоне
  */
 export function generateEconomicsChartSvg(
   calc: FullCourseworkCalculation,
@@ -624,74 +624,69 @@ export function generateEconomicsChartSvg(
   const w = 680;
   const h = 340;
   const ml = 76;
-  const mr = 28;
-  const mt = 52;
+  const mr = 24;
+  const mt = 56;
   const mb = 64;
   const pw = w - ml - mr;
   const ph = h - mt - mb;
 
-  const scenarios = calc.section7.scenarios;
-  const maxVal = Math.max(
-    ...scenarios.map((s) => Math.max(s.totalEcoDamage, s.preventedDamage, Math.abs(s.netEffect_Eh))),
-    100
-  );
+  const { section6, section7, collector } = calc;
+  const items = [
+    { label: 'Ув.полн', sub: 'до очистки', val: section6.sumTotalDamage_noCleanup, color: p.danger },
+    { label: 'Уф.полн', sub: 'с очисткой', val: section6.sumTotalDamage_actual, color: p.accent },
+    { label: 'Упред', sub: 'предотвращ.', val: section6.preventedDamage, color: p.primary },
+    { label: 'Зтек', sub: 'затраты', val: section7.Z_tek, color: '#d97706' },
+    { label: 'Эо', sub: 'общ. эффект', val: section7.E_o, color: section7.E_o >= 0 ? '#0284c7' : p.danger },
+    { label: 'Эх', sub: 'хоз. эффект', val: section7.E_h, color: section7.E_h >= 0 ? p.secondary : p.danger },
+  ];
 
-  const yPx = (val: number) => mt + ph - (Math.max(0, val) / maxVal) * ph;
-  const groupW = pw / scenarios.length;
-  const barW = Math.min(34, groupW * 0.22);
+  const maxPos = Math.max(...items.map((i) => Math.max(0, i.val)), 100);
+  const minNeg = Math.min(...items.map((i) => Math.min(0, i.val)), 0);
+  const span = Math.max(100, maxPos - minNeg);
 
-  const barsSvg = scenarios
-    .map((sc, idx) => {
-      const gx = ml + idx * groupW + groupW / 2;
-      const metrics = [
-        { val: sc.totalEcoDamage, color: p.danger, label: 'Уполн' },
-        { val: sc.preventedDamage, color: p.primary, label: 'Упред' },
-        { val: Math.max(0, sc.netEffect_Eh), color: p.secondary, label: 'Эх' },
-      ];
-      const bars = metrics
-        .map((m, mi) => {
-          const bx = gx + (mi - 1.5) * (barW + 4);
-          const by = yPx(m.val);
-          const bh = mt + ph - by;
-          return `
-            <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW}" height="${Math.max(1, bh).toFixed(1)}" rx="3" fill="${m.color}"/>
-            <text x="${(bx + barW / 2).toFixed(1)}" y="${(by - 5).toFixed(1)}" text-anchor="middle" fill="${m.color}" font-size="9" font-weight="bold" font-family="monospace">${Math.round(m.val)}</text>
-          `;
-        })
-        .join('');
+  const yPx = (val: number) => mt + ((maxPos - val) / span) * ph;
+  const yZero = yPx(0);
+
+  const slotW = pw / items.length;
+  const barW = Math.min(48, slotW * 0.56);
+
+  const barsSvg = items
+    .map((item, idx) => {
+      const cx = ml + idx * slotW + slotW / 2;
+      const bx = cx - barW / 2;
+      const valY = yPx(item.val);
+      const rectY = item.val >= 0 ? valY : yZero;
+      const rectH = Math.max(2, Math.abs(valY - yZero));
+      const labelY = item.val >= 0 ? rectY - 6 : rectY + rectH + 11;
 
       return `
-        ${bars}
-        <text x="${gx.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="${p.text}" font-size="10.5" font-weight="${sc.isCurrent ? 'bold' : 'normal'}" font-family="Arial, sans-serif">${escapeXml(sc.collectorName)}</text>
-        <text x="${gx.toFixed(1)}" y="${mt + ph + 30}" text-anchor="middle" fill="${p.muted}" font-size="9.5" font-family="monospace">ηз=${(sc.etaAsh * 100).toFixed(0)}% · Зкап=${sc.capitalCost}</text>
+        <rect x="${bx.toFixed(1)}" y="${rectY.toFixed(1)}" width="${barW.toFixed(1)}" height="${rectH.toFixed(1)}" rx="4" fill="${item.color}"/>
+        <text x="${cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${item.color}" font-size="10" font-weight="bold" font-family="monospace">${Math.round(item.val)}</text>
+        <text x="${cx.toFixed(1)}" y="${mt + ph + 18}" text-anchor="middle" fill="${p.text}" font-size="11" font-weight="bold" font-family="Arial, sans-serif">${escapeXml(item.label)}</text>
+        <text x="${cx.toFixed(1)}" y="${mt + ph + 32}" text-anchor="middle" fill="${p.muted}" font-size="9" font-family="Arial, sans-serif">${escapeXml(item.sub)}</text>
       `;
     })
     .join('');
 
+  const gridTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => minNeg + span * r);
+
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
   <rect x="0" y="0" width="${w}" height="${h}" rx="10" fill="${p.bg}" stroke="${p.border}" stroke-width="1.5"/>
-  <text x="20" y="26" fill="${p.text}" font-size="13.5" font-weight="bold" font-family="Arial, sans-serif">Сравнение вариантов газоочистки (ущерб, предотвращённый ущерб, эффект Эх, у.е./год)</text>
+  <text x="20" y="25" fill="${p.text}" font-size="13.5" font-weight="bold" font-family="Arial, sans-serif">Эколого-экономические показатели принятого проекта (у.е./год)</text>
+  <text x="20" y="41" fill="${p.muted}" font-size="10" font-family="Arial, sans-serif">Аппарат: ${escapeXml(collector.name)} · ηз = ${(collector.etaAsh * 100).toFixed(0)}% · Зкап = ${section7.Z_cap} у.е.${section7.paybackYears !== null ? ` · Ток = ${section7.paybackYears.toFixed(2)} г.` : ''}</text>
 
-  <rect x="20" y="34" width="10" height="10" rx="2" fill="${p.danger}"/>
-  <text x="35" y="43" fill="${p.muted}" font-size="10" font-family="Arial, sans-serif">Полный ущерб Уполн</text>
-  <rect x="175" y="34" width="10" height="10" rx="2" fill="${p.primary}"/>
-  <text x="190" y="43" fill="${p.muted}" font-size="10" font-family="Arial, sans-serif">Предотвращённый ущерб Упред</text>
-  <rect x="385" y="34" width="10" height="10" rx="2" fill="${p.secondary}"/>
-  <text x="400" y="43" fill="${p.muted}" font-size="10" font-family="Arial, sans-serif">Хозрасчётный эффект Эх</text>
-
-  ${[0, 0.25, 0.5, 0.75, 1]
-    .map((r) => {
-      const val = Math.round(maxVal * r);
+  ${gridTicks
+    .map((val) => {
       const py = yPx(val);
       return `
         <line x1="${ml}" y1="${py.toFixed(1)}" x2="${ml + pw}" y2="${py.toFixed(1)}" stroke="${p.grid}" stroke-dasharray="3,3"/>
-        <text x="${ml - 8}" y="${(py + 3).toFixed(1)}" text-anchor="end" fill="${p.muted}" font-size="10" font-family="monospace">${val}</text>
+        <text x="${ml - 8}" y="${(py + 3).toFixed(1)}" text-anchor="end" fill="${p.muted}" font-size="10" font-family="monospace">${Math.round(val)}</text>
       `;
     })
     .join('')}
 
   <line x1="${ml}" y1="${mt}" x2="${ml}" y2="${mt + ph}" stroke="${p.axis}" stroke-width="1.5"/>
-  <line x1="${ml}" y1="${mt + ph}" x2="${ml + pw}" y2="${mt + ph}" stroke="${p.axis}" stroke-width="1.5"/>
+  <line x1="${ml}" y1="${yZero.toFixed(1)}" x2="${ml + pw}" y2="${yZero.toFixed(1)}" stroke="${p.axis}" stroke-width="1.5"/>
 
   ${barsSvg}
 </svg>`;

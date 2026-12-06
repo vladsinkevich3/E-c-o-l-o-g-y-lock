@@ -17,6 +17,7 @@ interface EmissionsCalculatorProps {
   cipher: DecodedCipher;
   onChangeCipher: (next: DecodedCipher) => void;
   onOpenOverridesEditor: () => void;
+  isCipherLocked?: boolean;
 }
 
 export const EmissionsCalculator: React.FC<EmissionsCalculatorProps> = ({
@@ -24,6 +25,7 @@ export const EmissionsCalculator: React.FC<EmissionsCalculatorProps> = ({
   cipher,
   onChangeCipher,
   onOpenOverridesEditor,
+  isCipherLocked = false,
 }) => {
   const { section3, fuel, furnace, collector, inputs } = calc;
 
@@ -178,12 +180,14 @@ export const EmissionsCalculator: React.FC<EmissionsCalculatorProps> = ({
                     placeholder={section3.K_NO2.toFixed(3)}
                     min={0.01}
                     max={1.0}
-                    onChange={(v) =>
+                    disabled={isCipherLocked}
+                    onChange={(v) => {
+                      if (isCipherLocked) return;
                       onChangeCipher({
                         ...cipher,
                         overrides: { ...(cipher.overrides || {}), kNo2Override: v },
-                      })
-                    }
+                      });
+                    }}
                     className="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-xs font-mono text-white"
                   />
                 </div>

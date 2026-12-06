@@ -104,10 +104,10 @@ export const EcologyDiagramsTab: React.FC<EcologyDiagramsTabProps> = ({
         />
 
         <SvgDiagramFrame
-          title="Рис. 7. Сравнение вариантов газоочистки и эффекта Эх"
-          subtitle={`Эх принятого варианта = ${calc.section7.E_h.toFixed(1)} у.е./год`}
+          title="Рис. 7. Эколого-экономические показатели принятого проекта (разд. 6–7)"
+          subtitle={`Упред = ${calc.section6.preventedDamage.toFixed(1)} · Зтек = ${calc.section7.Z_tek.toFixed(1)} · Эх = ${calc.section7.E_h.toFixed(1)} у.е./год`}
           svg={econSvg}
-          fileName={`ris7_economics_scenarios_${calc.city.id}`}
+          fileName={`ris7_economics_${calc.city.id}`}
         />
       </div>
     </div>

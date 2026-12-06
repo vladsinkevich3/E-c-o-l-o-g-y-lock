@@ -56,6 +56,8 @@ import {
 import {
   ManagedLicenseRecord,
   LicenseScope,
+  LicenseAppDomain,
+  inferLicenseAppDomain,
   verifyAdminPanelPassword,
   getAllLocalManagedLicenses,
   createLocalLicensePair,
@@ -198,10 +200,12 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
   const [isLoadingCloud, setIsLoadingCloud] = useState(false);
 
   // Create pair form
+  const [activeDomain, setActiveDomain] = useState<LicenseAppDomain>('ecology');
   const [newOwnerName, setNewOwnerName] = useState('');
   const [newOwnerNotes, setNewOwnerNotes] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [lastCreatedPair, setLastCreatedPair] = useState<{
+    domain: LicenseAppDomain;
     ownerName: string;
     cipherCode: string;
     basementCode: string;
@@ -373,28 +377,32 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
     e.preventDefault();
     const cleanName = newOwnerName.trim();
     if (!cleanName) return;
+    const domain = activeDomain;
+    const domainLabel = domain === 'ecology' ? 'Экология' : 'Теплофизика';
     setIsCreating(true);
     setCloudError(null);
     try {
       if (isCloudAdmin) {
-        const res = await createLicensePairCloud(cleanName, newOwnerNotes);
+        const res = await createLicensePairCloud(cleanName, newOwnerNotes, domain);
         setLastCreatedPair({
+          domain,
           ownerName: cleanName,
           cipherCode: res.cipherCode,
           basementCode: res.basementCode,
           mode: 'cloud',
         });
-        notify(`Созданы 2 облачные лицензии для «${cleanName}»!`);
+        notify(`Созданы 2 облачные лицензии (${domainLabel}) для «${cleanName}»!`);
       } else {
-        const res = await createLocalLicensePair(cleanName, newOwnerNotes);
+        const res = await createLocalLicensePair(cleanName, newOwnerNotes, domain);
         setLastCreatedPair({
+          domain,
           ownerName: cleanName,
           cipherCode: res.cipher.keyCode,
           basementCode: res.basement.keyCode,
           mode: 'local',
         });
         setLocalLicenses(getAllLocalManagedLicenses());
-        notify(`Созданы 2 локальные лицензии для «${cleanName}».`);
+        notify(`Созданы 2 локальные лицензии (${domainLabel}) для «${cleanName}».`);
       }
       setNewOwnerName('');
       setNewOwnerNotes('');
@@ -505,26 +513,28 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
   };
 
   const handleSetMasterPair = async (targetPairId: string | null, ownerLabel?: string) => {
+    const domain = activeDomain;
+    const domainLabel = domain === 'ecology' ? 'Инженерная экология' : 'Теплофизика';
     setIsUpdatingMaster(true);
     setBusyHash(targetPairId || 'master-clear');
     setCloudError(null);
     try {
       if (isCloudAdmin) {
-        await setMasterPairCloud(records, targetPairId);
+        await setMasterPairCloud(records, targetPairId, domain);
       } else {
-        setLocalMasterPair(targetPairId);
+        setLocalMasterPair(targetPairId, domain);
         setLocalLicenses(getAllLocalManagedLicenses());
       }
       if (targetPairId) {
         const label =
           ownerLabel ||
-          records.find((r) => r.pairId === targetPairId)?.ownerName ||
+          domainRecords.find((r) => r.pairId === targetPairId)?.ownerName ||
           targetPairId;
         notify(
-          `Мастер-лицензия назначена: «${label}» (полный доступ без ограничений и паролей).`
+          `Мастер-лицензия (${domainLabel}) назначена: «${label}».`
         );
       } else {
-        notify('Статус мастер-лицензии снят.');
+        notify(`Статус мастер-лицензии (${domainLabel}) снят.`);
       }
     } catch (err) {
       setCloudError(err instanceof Error ? err.message : 'Ошибка назначения мастер-лицензии.');
@@ -687,10 +697,41 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
     }
   };
 
-  // Группировка всех лицензий по pairId (включая архив — для селектора мастер-лицензии и счётчиков)
+  // Статистика и разделение лицензий по разделам («Инженерная экология» / «Теплофизика»)
+  const domainSummary = useMemo(() => {
+    const pairsByDomain: Record<LicenseAppDomain, Set<string>> = {
+      ecology: new Set(),
+      teplofizika: new Set(),
+    };
+    const masterByDomain: Record<LicenseAppDomain, string | null> = {
+      ecology: null,
+      teplofizika: null,
+    };
+    for (const r of records) {
+      const d = inferLicenseAppDomain(r);
+      pairsByDomain[d].add(r.pairId || r.keyHash);
+      if (r.isMaster && !masterByDomain[d]) {
+        masterByDomain[d] = r.ownerName || r.pairId;
+      }
+    }
+    return {
+      counts: {
+        ecology: pairsByDomain.ecology.size,
+        teplofizika: pairsByDomain.teplofizika.size,
+      },
+      masters: masterByDomain,
+    };
+  }, [records]);
+
+  const domainRecords = useMemo(
+    () => records.filter((r) => inferLicenseAppDomain(r) === activeDomain),
+    [records, activeDomain]
+  );
+
+  // Группировка лицензий выбранного раздела по pairId (включая архив — для селектора мастер-лицензии и счётчиков)
   const allPairGroups = useMemo<LicensePairGroup[]>(() => {
     const map = new Map<string, LicensePairGroup>();
-    for (const r of records) {
+    for (const r of domainRecords) {
       const pid = r.pairId || r.keyHash;
       let grp = map.get(pid);
       if (!grp) {
@@ -720,7 +761,7 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
       const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
       return tb - ta;
     });
-  }, [records]);
+  }, [domainRecords]);
 
   const masterGroup = useMemo(
     () => allPairGroups.find((g) => g.isMaster) ?? null,
@@ -761,12 +802,12 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
   }, [allPairGroups, archiveView, searchQuery, statusFilter]);
 
   const stats = useMemo(() => {
-    const total = records.length;
-    const active = records.filter((r) => r.active).length;
-    const activated = records.filter((r) => r.activated).length;
-    const locked = records.filter((r) => r.locked).length;
+    const total = domainRecords.length;
+    const active = domainRecords.filter((r) => r.active).length;
+    const activated = domainRecords.filter((r) => r.activated).length;
+    const locked = domainRecords.filter((r) => r.locked).length;
     return { total, active, activated, locked, archivedPairs: pairCounts.archived };
-  }, [records, pairCounts.archived]);
+  }, [domainRecords, pairCounts.archived]);
 
   // Живой превью-расчёт внутри модального редактора параметров
   const editorPreviewCalc = useMemo(() => {
@@ -971,15 +1012,17 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {isCloudAdmin ? (
               <>
-                <button
-                  type="button"
-                  disabled={isSeeding}
-                  onClick={handleSeedBuiltIn}
-                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <Database className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>{isSeeding ? 'Импорт...' : 'Импорт 10 встроенных ключей'}</span>
-                </button>
+                {activeDomain === 'ecology' && (
+                  <button
+                    type="button"
+                    disabled={isSeeding}
+                    onClick={handleSeedBuiltIn}
+                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Database className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>{isSeeding ? 'Импорт...' : 'Импорт 10 встроенных ключей'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={isAuthBusy}
@@ -1112,6 +1155,70 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
       {/* Управление контактами автора / администратора (подвал и «Вопросы и ответы») */}
       <AdminCreatorContactCard isCloudAdmin={isCloudAdmin} onNotify={notify} />
 
+      {/* Разделение лицензий по дисциплинам: Инженерная экология vs Теплофизика */}
+      <div
+        data-testid="admin-domain-tabs"
+        className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-2.5"
+      >
+        {(
+          [
+            {
+              id: 'ecology' as const,
+              title: 'Раздел 1: Инженерная экология',
+              subtitle: 'Ключи ECOL-* / ECOB-* (Вариант + Экономика 6–7)',
+              activeClass: 'bg-emerald-600/20 border-emerald-500/70 text-white shadow-lg',
+              badgeClass: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/40',
+            },
+            {
+              id: 'teplofizika' as const,
+              title: 'Раздел 2: Теплофизика',
+              subtitle: 'Ключи CIPHER-* / BASEMENT-* (Шифр здания + Подвал)',
+              activeClass: 'bg-sky-600/20 border-sky-500/70 text-white shadow-lg',
+              badgeClass: 'bg-sky-500/25 text-sky-200 border-sky-400/40',
+            },
+          ] as const
+        ).map((tab) => {
+          const isSelected = activeDomain === tab.id;
+          const pairCount = domainSummary.counts[tab.id];
+          const masterOwner = domainSummary.masters[tab.id];
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              data-testid={`admin-domain-tab-${tab.id}`}
+              onClick={() => {
+                setActiveDomain(tab.id);
+                setConfirmDeletePairId(null);
+                setRenamingPairId(null);
+              }}
+              className={`text-left rounded-xl p-3.5 border transition cursor-pointer flex items-start justify-between gap-3 ${
+                isSelected
+                  ? tab.activeClass
+                  : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+              }`}
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="text-sm font-bold flex items-center gap-2 flex-wrap">
+                  <span>{tab.title}</span>
+                  <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                    isSelected ? tab.badgeClass : 'bg-slate-800 text-slate-300 border-slate-700'
+                  }`}>
+                    {pairCount} пар
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-400">{tab.subtitle}</div>
+                <div className="text-[11px] flex items-center gap-1 pt-0.5">
+                  <Crown className={`w-3 h-3 shrink-0 ${masterOwner ? 'text-amber-300' : 'text-slate-500'}`} />
+                  <span className={masterOwner ? 'text-amber-200 font-medium truncate' : 'text-slate-500'}>
+                    Мастер: {masterOwner ?? 'не выбран'}
+                  </span>
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Сводка */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {[
@@ -1173,7 +1280,8 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-sm font-bold text-white">
-                  Мастер-лицензия (без ограничений)
+                  Мастер-лицензия —{' '}
+                  {activeDomain === 'ecology' ? 'Инженерная экология' : 'Теплофизика'} (без ограничений)
                 </span>
                 {masterGroup ? (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/40">
@@ -1186,7 +1294,9 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
                 )}
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Любой из ключей выбранной пары открывает Вариант задания, Экономику (разд. 6–7), справочные коэффициенты, Word и Excel без паролей и без фиксации после расчёта.
+                {activeDomain === 'ecology'
+                  ? 'Выбирается независимо от «Теплофизики». Любой из ключей выбранной пары открывает Вариант задания, Экономику (разд. 6–7), справочные коэффициенты, Word и Excel без паролей и без фиксации.'
+                  : 'Выбирается независимо от «Инженерной экологии». Назначает мастер-доступ для пары ключей «Теплофизики» (Шифр + Подвал) без влияния на мастер-ключ экологии.'}
               </p>
             </div>
           </div>
@@ -1201,7 +1311,7 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
                 void handleSetMasterPair(val, grp?.ownerName);
               }}
               data-testid="admin-master-select"
-              aria-label="Выбрать мастер-лицензию"
+              aria-label={`Выбрать мастер-лицензию (${activeDomain === 'ecology' ? 'Экология' : 'Теплофизика'})`}
               className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-amber-500 min-w-[220px] max-w-full cursor-pointer disabled:opacity-50"
             >
               <option value="">— Мастер-лицензия не выбрана —</option>
@@ -1291,7 +1401,11 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
       >
         <div className="flex items-center gap-2 text-sm font-bold text-white">
           <Plus className="w-4 h-4 text-emerald-400" />
-          <span>Создать 2 лицензии для нового пользователя (Вариант + Экономика)</span>
+          <span>
+            {activeDomain === 'ecology'
+              ? 'Создать 2 лицензии — Инженерная экология (Вариант + Экономика)'
+              : 'Создать 2 лицензии — Теплофизика (Шифр + Подвал)'}
+          </span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <input
@@ -1324,7 +1438,7 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
         </div>
 
         {/* Карточка только что созданной пары ключей */}
-        {lastCreatedPair && (
+        {lastCreatedPair && lastCreatedPair.domain === activeDomain && (
           <div
             data-testid="admin-created-pair-card"
             className="mt-3 bg-emerald-950/40 border border-emerald-500/50 rounded-xl p-4 space-y-2.5"
@@ -1333,7 +1447,7 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
               <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4" />
                 <span>
-                  Создана пара ключей для «{lastCreatedPair.ownerName}» (
+                  Создана пара ключей ({lastCreatedPair.domain === 'ecology' ? 'Экология' : 'Теплофизика'}) для «{lastCreatedPair.ownerName}» (
                   {lastCreatedPair.mode === 'cloud' ? 'Firebase' : 'локально'}):
                 </span>
               </div>
@@ -1343,7 +1457,9 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
                   onClick={() =>
                     void copyText(
                       'new-both',
-                      `Пользователь: ${lastCreatedPair.ownerName}\nКлюч на вариант (разд. 1–5): ${lastCreatedPair.cipherCode}\nКлюч на экономику (разд. 6–7): ${lastCreatedPair.basementCode}`
+                      lastCreatedPair.domain === 'ecology'
+                        ? `Пользователь: ${lastCreatedPair.ownerName}\nКлюч на вариант (разд. 1–5): ${lastCreatedPair.cipherCode}\nКлюч на экономику (разд. 6–7): ${lastCreatedPair.basementCode}`
+                        : `Пользователь: ${lastCreatedPair.ownerName}\nКлюч на шифр (Теплофизика): ${lastCreatedPair.cipherCode}\nКлюч на подвал (Теплофизика): ${lastCreatedPair.basementCode}`
                     )
                   }
                   className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
@@ -1367,7 +1483,11 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div className="bg-slate-950/80 border border-slate-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-slate-400 text-[10px] block">Ключ на вариант (разд. 1–5):</span>
+                  <span className="text-slate-400 text-[10px] block">
+                    {lastCreatedPair.domain === 'ecology'
+                      ? 'Ключ на вариант (разд. 1–5):'
+                      : 'Ключ на шифр (Теплофизика):'}
+                  </span>
                   <span className="font-mono font-bold text-white">{lastCreatedPair.cipherCode}</span>
                 </div>
                 <button
@@ -1380,7 +1500,11 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
               </div>
               <div className="bg-slate-950/80 border border-slate-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-slate-400 text-[10px] block">Ключ на экономику (разд. 6–7):</span>
+                  <span className="text-slate-400 text-[10px] block">
+                    {lastCreatedPair.domain === 'ecology'
+                      ? 'Ключ на экономику (разд. 6–7):'
+                      : 'Ключ на подвал (Теплофизика):'}
+                  </span>
                   <span className="font-mono font-bold text-white">{lastCreatedPair.basementCode}</span>
                 </div>
                 <button
@@ -1532,7 +1656,15 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
               if (!rec) {
                 return (
                   <div className="bg-slate-950/40 border border-dashed border-slate-800 rounded-xl p-3 text-xs text-slate-500 flex items-center justify-center">
-                    Нет ключа ({scope === 'cipher' ? 'Вариант' : 'Экономика'})
+                    Нет ключа (
+                    {activeDomain === 'ecology'
+                      ? scope === 'cipher'
+                        ? 'Вариант'
+                        : 'Экономика'
+                      : scope === 'cipher'
+                      ? 'Шифр'
+                      : 'Подвал'}
+                    )
                   </div>
                 );
               }
@@ -1547,7 +1679,13 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-xs font-bold text-white">
-                      {scope === 'cipher' ? '1. Ключ на вариант' : '2. Ключ на экономику (6–7)'}
+                      {activeDomain === 'ecology'
+                        ? scope === 'cipher'
+                          ? '1. Ключ на вариант'
+                          : '2. Ключ на экономику (6–7)'
+                        : scope === 'cipher'
+                        ? '1. Ключ на шифр (Теплофизика)'
+                        : '2. Ключ на подвал (Теплофизика)'}
                     </span>
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span
@@ -1629,7 +1767,13 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
                         <div className="text-amber-300 font-semibold flex items-center gap-1">
                           <Lock className="w-3 h-3 shrink-0" />
                           <span>
-                            {scope === 'cipher' ? 'Вариант зафиксирован' : 'Экономика зафиксирована'}
+                            {activeDomain === 'ecology'
+                              ? scope === 'cipher'
+                                ? 'Вариант зафиксирован'
+                                : 'Экономика зафиксирована'
+                              : scope === 'cipher'
+                              ? 'Шифр зафиксирован'
+                              : 'Подвал зафиксирован'}
                           </span>
                         </div>
                         <div className="font-mono text-slate-200 break-words">
@@ -1641,9 +1785,13 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
                       </>
                     ) : (
                       <div className="text-slate-400">
-                        {scope === 'cipher'
-                          ? 'Вариант ещё не зафиксирован пользователем'
-                          : 'Параметры экономики ещё не зафиксированы'}
+                        {activeDomain === 'ecology'
+                          ? scope === 'cipher'
+                            ? 'Вариант ещё не зафиксирован пользователем'
+                            : 'Параметры экономики ещё не зафиксированы'
+                          : scope === 'cipher'
+                          ? 'Шифр ещё не зафиксирован пользователем'
+                          : 'Параметры подвала ещё не зафиксированы'}
                       </div>
                     )}
                     {rec.updatedAt && (
@@ -1655,7 +1803,7 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
 
                   {/* Кнопки управления */}
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    {onLoadIntoWorkspace && (
+                    {activeDomain === 'ecology' && onLoadIntoWorkspace && (
                       <button
                         type="button"
                         disabled={isBusy}
@@ -1676,16 +1824,18 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
                         <span>Загрузить себе</span>
                       </button>
                     )}
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => openParamEditor(rec)}
-                      data-testid={`admin-edit-btn-${scope}`}
-                      className="flex-1 min-w-[125px] px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-200 border border-indigo-500/40 text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <Sliders className="w-3 h-3" />
-                      <span>Параметры</span>
-                    </button>
+                    {activeDomain === 'ecology' && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => openParamEditor(rec)}
+                        data-testid={`admin-edit-btn-${scope}`}
+                        className="flex-1 min-w-[125px] px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-200 border border-indigo-500/40 text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Sliders className="w-3 h-3" />
+                        <span>Параметры</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={isBusy}
@@ -1802,7 +1952,7 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
                   )}
 
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    {onLoadIntoWorkspace && (group.cipher || group.basement) && (
+                    {activeDomain === 'ecology' && onLoadIntoWorkspace && (group.cipher || group.basement) && (
                       <button
                         type="button"
                         data-testid={`admin-load-pair-${group.pairId}`}
@@ -1836,7 +1986,9 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
                         onClick={() =>
                           void copyText(
                             `pair-${group.pairId}`,
-                            `Пользователь: ${group.ownerName}\nКлюч на вариант (разд. 1–5): ${group.cipher!.keyCode}\nКлюч на экономику (разд. 6–7): ${group.basement!.keyCode}`
+                            activeDomain === 'ecology'
+                              ? `Пользователь: ${group.ownerName}\nКлюч на вариант (разд. 1–5): ${group.cipher!.keyCode}\nКлюч на экономику (разд. 6–7): ${group.basement!.keyCode}`
+                              : `Пользователь: ${group.ownerName}\nКлюч на шифр (Теплофизика): ${group.cipher!.keyCode}\nКлюч на подвал (Теплофизика): ${group.basement!.keyCode}`
                           )
                         }
                         className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
@@ -2482,20 +2634,6 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
                               onChange={(v) => patchEcon({ electricityPrice: v })}
                               className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono"
                             />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-slate-400 text-[11px] block">Альтернатива</label>
-                            <select
-                              value={econ.compareCollectorId ?? 'electrofilter'}
-                              onChange={(e) => patchEcon({ compareCollectorId: e.target.value })}
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
-                            >
-                              {Object.values(COLLECTORS_CATALOG).map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.shortName}
-                                </option>
-                              ))}
-                            </select>
                           </div>
                         </div>
                       </div>
