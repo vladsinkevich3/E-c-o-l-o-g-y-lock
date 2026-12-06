@@ -1,0 +1,224 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ * Автотесты математического ядра, справочников, векторной графики и экспорта Excel
+ * по дисциплине «Инженерная экология» (БНТУ, методика Б. М. Хрусталёва Глава VI и ОНД-86).
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import JSZip from 'jszip';
+import {
+  KHABAROVSK_DM_CIPHER,
+  parseTaskCipher,
+  formatCipherString,
+} from './decodeCipher';
+import { calculateCoursework } from './calculations';
+import { CITIES_DATA } from '../data/climate';
+import {
+  COLLECTORS_CATALOG,
+  FUELS_CATALOG,
+  FURNACES_CATALOG,
+  interpolateKNo2,
+} from '../data/ecologyCatalog';
+import {
+  generateBoilerProcessSvg,
+  generateDispersionProfileSvg,
+  generateEconomicsChartSvg,
+  generateKNo2ChartSvg,
+  generateTransversePlanSvg,
+  generateWindRoseSzzSvg,
+} from '../components/EcologyDiagrams';
+import {
+  buildCourseworkWorkbook,
+  buildCourseworkXlsxBuffer,
+} from '../export/excelExport';
+
+test('Справочники экологии: города, топлива, топки, золоуловители и роза ветров = 100%', () => {
+  assert.ok(Object.keys(CITIES_DATA).length >= 16);
+  for (const city of Object.values(CITIES_DATA)) {
+    const sum = Object.values(city.windRose).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(sum - 100) < 0.01, `Сумма розы ветров для ${city.name} должна быть 100%`);
+  }
+  assert.ok(FUELS_CATALOG.gorlovsky_dm);
+  assert.ok(FUELS_CATALOG.donetsk_parsh);
+  assert.ok(FUELS_CATALOG.natural_gas);
+  assert.ok(FUELS_CATALOG.mazut_high);
+  assert.ok(FURNACES_CATALOG.pneumo_grate);
+  assert.ok(COLLECTORS_CATALOG.cyclone_cn15);
+  assert.ok(COLLECTORS_CATALOG.electrofilter);
+});
+
+test('Парсер и форматер шифра задания «Инженерная экология»', () => {
+  const parsed = parseTaskCipher('Промкотельная – Калининград – ПАРШ – ТПР – БЦ – B2100 – T1800-H32');
+  assert.equal(parsed.buildingType, 'Промкотельная');
+  assert.equal(parsed.cityCode, 'КЛГ');
+  assert.equal(parsed.wallCode, 'donetsk_parsh');
+  assert.equal(parsed.roofCode, 'pneumo_grate');
+  assert.equal(parsed.basementCode, 'battery_cyclone');
+  assert.equal(parsed.overrides?.fuelAnnual, 2100);
+  assert.equal(parsed.overrides?.operatingHours, 1800);
+  assert.equal(parsed.overrides?.stackHeight, 32);
+
+  const formatted = formatCipherString(KHABAROVSK_DM_CIPHER);
+  assert.ok(formatted.includes('ХАБ') && formatted.includes('ДМ') && formatted.includes('ЦН15'));
+});
+
+test('Эталонный расчёт: Хабаровск, уголь ДМ Горловский, циклон ЦН-15 (разделы 3–7)', () => {
+  const calc = calculateCoursework(KHABAROVSK_DM_CIPHER);
+
+  // Раздел 3
+  assert.ok(Math.abs(calc.section3.B_sec - 267.3611) < 0.05);
+  assert.ok(Math.abs(calc.section3.B_hour - 962.5) < 0.5);
+  assert.ok(calc.section3.Q_p_MW > 6.0 && calc.section3.Q_p_MW < 7.0);
+  assert.ok(calc.section3.K_NO2 > 0.2 && calc.section3.K_NO2 < 0.3);
+
+  const ash = calc.section3.pollutants.find((p) => p.id === 'ash')!;
+  const so2 = calc.section3.pollutants.find((p) => p.id === 'so2')!;
+  const co = calc.section3.pollutants.find((p) => p.id === 'co')!;
+  const no2 = calc.section3.pollutants.find((p) => p.id === 'no2')!;
+  assert.ok(ash && so2 && co && no2);
+  assert.equal(calc.section3.pollutants.length, 4); // для угля V2O5 нет
+  assert.ok(ash.M_gs < ash.M_gs_noCleanup);
+  assert.ok(Math.abs(ash.M_gs - ash.M_gs_noCleanup * (1 - 0.78)) < 1e-6);
+
+  // Раздел 4
+  assert.ok(calc.section4.L_d > 3 && calc.section4.L_d < 12);
+  assert.ok(calc.section4.D_stack > 0.8 && calc.section4.D_stack < 2.2);
+  assert.ok(calc.section4.group7.M_p_gs > no2.M_gs);
+  assert.ok(['group7', 'ash', 'co'].includes(calc.section4.dominant.id));
+
+  // Раздел 5 (КОП, СЗЗ, ОНД-86)
+  assert.ok(calc.section5.KOP > 0);
+  assert.equal(calc.section5.szzRose.length, 8);
+  assert.ok(calc.section5.szzMax >= calc.section5.l0);
+  assert.ok(calc.section5.X_m > 100);
+  assert.ok(calc.section5.C_m > 0);
+  assert.ok(calc.section5.S1 > 0 && calc.section5.S1 <= 1.0001);
+  assert.ok(calc.section5.S2 > 0 && calc.section5.S2 <= 1.0001);
+  assert.ok(calc.section5.C_actual >= calc.section4.dominant.cBackground);
+  assert.ok(calc.section5.axialCurve.length > 20);
+  assert.ok(calc.section5.transverseCurve.length > 20);
+
+  // Разделы 6–7
+  assert.ok(calc.section6.preventedDamage > 0);
+  assert.ok(calc.section6.sumTotalDamage_noCleanup > calc.section6.sumTotalDamage_actual);
+  assert.ok(calc.section7.Z_tek > 0);
+  assert.ok(calc.section7.scenarios.length >= 2);
+  assert.equal(
+    calc.section7.E_h,
+    calc.section7.E_o - calc.section7.Z_cap * calc.section7.normEfficiency
+  );
+});
+
+test('Специфика видов топлива: природный газ (0 золы), сернистый мазут (V₂O₅) и 15-кратный штраф', () => {
+  // Газ
+  const gasCalc = calculateCoursework({
+    ...KHABAROVSK_DM_CIPHER,
+    cityCode: 'МНСК',
+    wallCode: 'natural_gas',
+    roofCode: 'gas_mazut_burner',
+    basementCode: 'none',
+    overrides: { ...KHABAROVSK_DM_CIPHER.overrides, fuelAnnual: 2200, operatingHours: 3200 },
+  });
+  const gasAsh = gasCalc.section3.pollutants.find((p) => p.id === 'ash')!;
+  assert.equal(gasAsh.M_gs, 0);
+  assert.equal(gasCalc.section3.pollutants.find((p) => p.id === 'v2o5'), undefined);
+
+  // Мазут сернистый
+  const mazutCalc = calculateCoursework({
+    ...KHABAROVSK_DM_CIPHER,
+    cityCode: 'ГМЛ',
+    wallCode: 'mazut_high',
+    roofCode: 'gas_mazut_burner',
+    basementCode: 'none',
+    overrides: { ...KHABAROVSK_DM_CIPHER.overrides, fuelAnnual: 1800, operatingHours: 2400 },
+  });
+  const v2o5 = mazutCalc.section3.pollutants.find((p) => p.id === 'v2o5');
+  assert.ok(v2o5 && v2o5.M_gs > 0, 'Для сернистого мазута должен рассчитываться выброс V₂O₅');
+
+  // Сверхнормативный выброс -> 15-кратный штраф
+  const excessCalc = calculateCoursework({
+    ...KHABAROVSK_DM_CIPHER,
+    cityCode: 'КЛГ',
+    wallCode: 'donetsk_parsh',
+    basementCode: 'none',
+    overrides: {
+      ...KHABAROVSK_DM_CIPHER.overrides,
+      fuelAnnual: 4000,
+      operatingHours: 1600,
+      stackHeight: 15,
+    },
+  });
+  assert.ok(excessCalc.section6.sumFines_actual > 0, 'При превышении НДВ должен начисляться 15-кратный штраф');
+  assert.ok(excessCalc.normativeWarnings.length > 0);
+});
+
+test('Интерполяция K_NO₂ по рис. 6.2 монотонно возрастает по тепловой мощности', () => {
+  for (const curve of [1, 2, 3, 4] as const) {
+    const kLow = interpolateKNo2(curve, 1);
+    const kMid = interpolateKNo2(curve, 10);
+    const kHigh = interpolateKNo2(curve, 60);
+    assert.ok(kLow < kMid && kMid < kHigh);
+  }
+});
+
+test('Генераторы 6 векторных диаграмм SVG поддерживают dark и light темы', () => {
+  const calc = calculateCoursework(KHABAROVSK_DM_CIPHER);
+  const generators = [
+    generateWindRoseSzzSvg,
+    generateBoilerProcessSvg,
+    generateKNo2ChartSvg,
+    generateDispersionProfileSvg,
+    generateTransversePlanSvg,
+    generateEconomicsChartSvg,
+  ];
+  for (const gen of generators) {
+    const darkSvg = gen(calc, 'dark');
+    const lightSvg = gen(calc, 'light');
+    assert.ok(darkSvg.startsWith('<svg') && darkSvg.endsWith('</svg>'));
+    assert.ok(lightSvg.startsWith('<svg') && lightSvg.endsWith('</svg>'));
+    assert.notEqual(darkSvg, lightSvg);
+  }
+});
+
+test('Экспорт Excel (.xlsx): 10 листов, чистые формулы и встроенные графики ОНД-86', async () => {
+  const calc = calculateCoursework(KHABAROVSK_DM_CIPHER);
+  const wb = await buildCourseworkWorkbook(calc);
+  const sheetNames = wb.worksheets.map((w) => w.name);
+
+  for (const expected of [
+    'Исходные_и_Климат',
+    'Выбросы_ЗВ',
+    'Анализ_и_НДВ',
+    'КОП_СЗЗ_ОНД86',
+    'Экономика_Разд6_7',
+    'Сравнение_Вариантов',
+    'Справ_Города',
+    'Справ_Топливо',
+    'Справ_Оборудование',
+    'Справ_ПДК',
+  ]) {
+    assert.ok(sheetNames.includes(expected), `В книге Excel должен быть лист "${expected}"`);
+  }
+
+  // Проверяем все формулы на отсутствие ведущего '=', TEXT() и XLOOKUP()
+  for (const ws of wb.worksheets) {
+    ws.eachRow((row) => {
+      row.eachCell((cell) => {
+        const val = cell.value as { formula?: string } | null;
+        if (val && typeof val === 'object' && 'formula' in val && val.formula) {
+          assert.ok(!val.formula.startsWith('='), `Формула без ведущего '=': ${val.formula}`);
+          assert.ok(!/\bTEXT\s*\(/i.test(val.formula), `Запрещена функция TEXT(): ${val.formula}`);
+          assert.ok(!/\bXLOOKUP\s*\(/i.test(val.formula), `Запрещена функция XLOOKUP(): ${val.formula}`);
+        }
+      });
+    });
+  }
+
+  const xlsxBuf = await buildCourseworkXlsxBuffer(calc);
+  const zip = await JSZip.loadAsync(xlsxBuf);
+  assert.ok(zip.file('xl/workbook.xml'), 'В .xlsx архиве должен быть xl/workbook.xml');
+  assert.ok(zip.file('xl/charts/chart1.xml'), 'В .xlsx архиве должен быть график Cx(x)');
+  assert.ok(zip.file('xl/charts/chart2.xml'), 'В .xlsx архиве должен быть график Cy(y)');
+});
