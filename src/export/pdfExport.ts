@@ -5,12 +5,14 @@
  * согласно требованиям ГОСТ 2.105-95.
  *
  * Особенности реализации:
- * 1. Безопасная работа с Tailwind CSS v4 (oklch / oklab / color-mix):
- *    html2canvas 1.4.x не умеет парсить oklch() напрямую — перед рендерингом
- *    все вычисленные цвета элементов переводятся в точные rgba(...) через 1×1 canvas,
- *    а неподдерживаемые цветовые функции в клонированных <style> очищаются.
- * 2. Постраничный захват каждого <section> по отдельности исключает превышение
- *    максимальной высоты canvas в браузере и аккуратно сохраняет разбивку по листам.
+ * 1. Безопасная работа с Tailwind CSS v4 (oklch / oklab / color-mix / nested parens):
+ *    - html2canvas 1.4.x не умеет парсить oklch() и color-mix() напрямую.
+ *    - В клонированном документе удаляются все <style> и <link rel="stylesheet">
+ *      (включая собранные Vite CSS-файлы в production) и заменяются единым очищенным
+ *      <style>, где все функции цвета любой глубины вложенности приведены к rgba(...).
+ *    - Дополнительно переносятся вычисленные RGB-цвета каждого элемента живого DOM.
+ * 2. Все встроенные векторные SVG-диаграммы предварительно растрируются в PNG,
+ *    а Лист А3 (420×297 мм) помещается напрямую в высоком разрешении.
  */
 
 import jsPDF from 'jspdf';
@@ -18,7 +20,15 @@ import html2canvas from 'html2canvas';
 import { FullCourseworkCalculation } from '../logic/calculations';
 import { extractSvgDimensions, svgStringToPngDataUrl } from '../components/EcologyDiagrams';
 
-const UNSUPPORTED_COLOR_FN_RE = /(?:oklch|oklab|color-mix|lab|lch|color)\([^)]*(?:\([^)]*\)[^)]*)*\)/gi;
+const UNSUPPORTED_COLOR_PREFIXES = [
+  'color-mix(',
+  'light-dark(',
+  'oklch(',
+  'oklab(',
+  'color(',
+  'lab(',
+  'lch(',
+] as const;
 
 const COLOR_STYLE_PROPS = [
   'color',
@@ -28,9 +38,111 @@ const COLOR_STYLE_PROPS = [
   'borderBottomColor',
   'borderLeftColor',
   'outlineColor',
+  'textDecorationColor',
+  'caretColor',
 ] as const;
 
 type ColorProp = (typeof COLOR_STYLE_PROPS)[number];
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+/**
+ * Сбалансированная по скобкам очистка неподдерживаемых в html2canvas CSS-функций цвета
+ * (oklch, oklab, color-mix, lab, lch, color, light-dark) с любой глубиной вложенности скобок.
+ */
+export function scrubUnsupportedCssColorFunctions(
+  cssText: string,
+  resolveColor?: (fnCall: string) => string
+): string {
+  if (!cssText) return cssText;
+  const lower = cssText.toLowerCase();
+  const hasAny = UNSUPPORTED_COLOR_PREFIXES.some((p) => lower.includes(p));
+  if (!hasAny) return cssText;
+
+  let out = '';
+  let i = 0;
+
+  while (i < cssText.length) {
+    let matchedPrefix: string | null = null;
+    const prevChar = i > 0 ? lower[i - 1] : '';
+    const isWordBoundary = !prevChar || !/[a-z0-9_-]/.test(prevChar);
+
+    if (isWordBoundary) {
+      for (const prefix of UNSUPPORTED_COLOR_PREFIXES) {
+        if (lower.startsWith(prefix, i)) {
+          matchedPrefix = prefix;
+          break;
+        }
+      }
+    }
+
+    if (!matchedPrefix) {
+      out += cssText[i];
+      i++;
+      continue;
+    }
+
+    // Ищем парную закрывающую скобку с учётом вложенности
+    let depth = 0;
+    let j = i + matchedPrefix.length - 1; // индекс открывающей '('
+    let quote: string | null = null;
+
+    while (j < cssText.length) {
+      const ch = cssText[j];
+      if (quote) {
+        if (ch === '\\') {
+          j += 2;
+          continue;
+        }
+        if (ch === quote) quote = null;
+      } else {
+        if (ch === '"' || ch === "'") {
+          quote = ch;
+        } else if (ch === '(') {
+          depth++;
+        } else if (ch === ')') {
+          depth--;
+          if (depth === 0) {
+            j++;
+            break;
+          }
+        }
+      }
+      j++;
+    }
+
+    const rawFnCall = cssText.slice(i, j);
+    const fnLower = rawFnCall.toLowerCase();
+
+    let replacement = 'rgb(15, 23, 42)';
+    if (
+      resolveColor &&
+      !matchedPrefix.startsWith('color-mix') &&
+      !matchedPrefix.startsWith('light-dark') &&
+      !fnLower.includes('var(') &&
+      !fnLower.includes('currentcolor')
+    ) {
+      replacement = resolveColor(rawFnCall);
+    } else if (matchedPrefix.startsWith('color-mix')) {
+      replacement = 'rgba(15, 23, 42, 0.12)';
+    }
+
+    out += replacement;
+    i = j;
+  }
+
+  return out;
+}
 
 /** Преобразует любую поддерживаемую браузером CSS-строку цвета (включая oklch) в стандартный rgba(...) */
 function createColorResolver(): (cssColor: string) => string {
@@ -47,12 +159,12 @@ function createColorResolver(): (cssColor: string) => string {
     const cached = cache.get(cssColor);
     if (cached) return cached;
 
-    if (!UNSUPPORTED_COLOR_FN_RE.test(cssColor)) {
-      UNSUPPORTED_COLOR_FN_RE.lastIndex = 0;
+    const lower = cssColor.toLowerCase();
+    const hasUnsupported = UNSUPPORTED_COLOR_PREFIXES.some((p) => lower.includes(p));
+    if (!hasUnsupported) {
       cache.set(cssColor, cssColor);
       return cssColor;
     }
-    UNSUPPORTED_COLOR_FN_RE.lastIndex = 0;
 
     if (!ctx) {
       return 'rgb(15, 23, 42)';
@@ -74,7 +186,33 @@ function createColorResolver(): (cssColor: string) => string {
   };
 }
 
-/** Ожидает полной загрузки всех изображений (включая встроенные SVG data-URL чертежей Шибеко) */
+/** Собирает все активные таблицы стилей (в т.ч. <link rel="stylesheet"> в Vite prod) и очищает их от oklch/color-mix */
+function collectScrubbedDocumentCss(resolveColor: (c: string) => string): string {
+  const chunks: string[] = [];
+
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      const rules = sheet.cssRules;
+      if (!rules) continue;
+      const sheetCss = Array.from(rules)
+        .map((r) => r.cssText)
+        .join('\n');
+      if (sheetCss) {
+        chunks.push(scrubUnsupportedCssColorFunctions(sheetCss, resolveColor));
+      }
+    } catch {
+      // Кросс-доменный <link> (например, Google Fonts): пропускаем без ошибки
+      const owner = sheet.ownerNode as HTMLElement | null;
+      if (owner && owner.tagName === 'STYLE' && owner.textContent) {
+        chunks.push(scrubUnsupportedCssColorFunctions(owner.textContent, resolveColor));
+      }
+    }
+  }
+
+  return chunks.join('\n');
+}
+
+/** Ожидает полной загрузки всех изображений (включая встроенные SVG data-URL чертежей) */
 async function waitForImagesLoaded(root: HTMLElement): Promise<void> {
   const imgs = Array.from(root.querySelectorAll('img'));
   await Promise.all(
@@ -113,25 +251,39 @@ function snapshotResolvedColors(
   return map;
 }
 
-/** Очищает клонированный документ от функций oklch()/oklab()/color-mix() и подставляет точные RGB-цвета */
+/** Полностью очищает клонированный документ от oklch/oklab/color-mix и внешних CSS-ссылок */
 function sanitizeClonedSection(
   clonedDoc: Document,
   clonedSection: HTMLElement,
-  colorSnapshot: Map<number, Record<ColorProp, string>>
+  colorSnapshot: Map<number, Record<ColorProp, string>>,
+  scrubbedCss: string,
+  resolveColor: (c: string) => string
 ): void {
-  // 1. Заменяем неподдерживаемые цветовые функции во всех <style> клонированного документа,
-  //    чтобы парсер html2canvas не выбрасывал ошибку «unsupported color function "oklch"»
-  const styleTags = Array.from(clonedDoc.querySelectorAll('style'));
-  for (const styleTag of styleTags) {
-    const cssText = styleTag.textContent;
-    if (cssText && /(?:oklch|oklab|color-mix|lab|lch)\(/i.test(cssText)) {
-      styleTag.textContent = cssText.replace(UNSUPPORTED_COLOR_FN_RE, 'rgb(15, 23, 42)');
-    }
+  // 1. Удаляем ВСЕ <style> и <link rel="stylesheet">, чтобы html2canvas не пытался парсить
+  //    необработанные CSS-файлы сборки (dist/assets/index-*.css) с oklch()/color-mix()
+  const existingStyles = Array.from(
+    clonedDoc.querySelectorAll('style, link[rel="stylesheet"]')
+  );
+  for (const node of existingStyles) {
+    node.parentNode?.removeChild(node);
   }
 
-  // 2. Убираем тени с oklch и выставляем точные вычисленные цвета каждому элементу секции
+  // 2. Вставляем единый очищенный <style> с уже резолвнутыми RGB-цветами
+  if (scrubbedCss) {
+    const cleanStyle = clonedDoc.createElement('style');
+    cleanStyle.setAttribute('data-pdf-clean-css', '1');
+    cleanStyle.textContent = scrubbedCss;
+    (clonedDoc.head || clonedDoc.documentElement).appendChild(cleanStyle);
+  }
+
+  // 3. Применяем точные вычисленные цвета к элементам клонированной секции
   const clonedEls = [clonedSection, ...Array.from(clonedSection.querySelectorAll<HTMLElement>('*'))];
   clonedEls.forEach((el, idx) => {
+    const rawInlineStyle = el.getAttribute('style');
+    if (rawInlineStyle) {
+      el.setAttribute('style', scrubUnsupportedCssColorFunctions(rawInlineStyle, resolveColor));
+    }
+
     const colors = colorSnapshot.get(idx);
     if (colors) {
       el.style.color = colors.color;
@@ -141,12 +293,14 @@ function sanitizeClonedSection(
       el.style.borderBottomColor = colors.borderBottomColor;
       el.style.borderLeftColor = colors.borderLeftColor;
       el.style.outlineColor = colors.outlineColor;
+      el.style.textDecorationColor = colors.textDecorationColor;
+      el.style.caretColor = colors.caretColor;
     }
-    // Сбрасываем box-shadow / text-shadow, т.к. Tailwind v4 может задавать в них oklch
+
     el.style.boxShadow = 'none';
     el.style.textShadow = 'none';
-    // Убираем декоративное скругление/внешние отступы и HTML-рамку листа —
-    // в PDF на КАЖДОМ листе A4 рисуется четкая векторная ГОСТ-рамка (20 мм слева, 5 мм по остальным краям)
+    el.style.backgroundImage = 'none';
+
     if (idx === 0) {
       el.style.borderRadius = '0';
       el.style.margin = '0';
@@ -201,7 +355,8 @@ async function preRasterizeSectionSvgImages(section: HTMLElement): Promise<Map<n
 
 async function captureSectionToCanvas(
   section: HTMLElement,
-  resolveColor: (c: string) => string
+  resolveColor: (c: string) => string,
+  scrubbedCss: string
 ): Promise<HTMLCanvasElement> {
   const colorSnapshot = snapshotResolvedColors(section, resolveColor);
   const svgPngReplacements = await preRasterizeSectionSvgImages(section);
@@ -215,17 +370,17 @@ async function captureSectionToCanvas(
       allowTaint: false,
       logging: false,
       backgroundColor: '#ffffff',
-      scrollX: 0,
-      scrollY: -window.scrollY,
       onclone: (clonedDoc) => {
         const clonedTarget = clonedDoc.querySelector<HTMLElement>(`[${markerAttr}="1"]`);
         if (clonedTarget) {
-          sanitizeClonedSection(clonedDoc, clonedTarget, colorSnapshot);
+          sanitizeClonedSection(clonedDoc, clonedTarget, colorSnapshot, scrubbedCss, resolveColor);
           const clonedImgs = Array.from(clonedTarget.querySelectorAll<HTMLImageElement>('img'));
           clonedImgs.forEach((img, idx) => {
             const pngUrl = svgPngReplacements.get(idx);
             if (pngUrl) {
               img.setAttribute('src', pngUrl);
+            } else if (img.complete && img.naturalWidth === 0) {
+              img.style.display = 'none';
             }
           });
         }
@@ -254,6 +409,7 @@ export async function buildReportPdfDocument(
   await waitForImagesLoaded(element);
 
   const resolveColor = createColorResolver();
+  const scrubbedCss = collectScrubbedDocumentCss(resolveColor);
   const sections = Array.from(element.querySelectorAll<HTMLElement>(':scope > section'));
   const targets = sections.length > 0 ? sections : [element];
 
@@ -297,7 +453,7 @@ export async function buildReportPdfDocument(
         }
       }
 
-      const canvas = await captureSectionToCanvas(section, resolveColor);
+      const canvas = await captureSectionToCanvas(section, resolveColor, scrubbedCss);
       if (canvas.width === 0 || canvas.height === 0) continue;
       const boxX = 4;
       const boxY = 4;
@@ -314,7 +470,7 @@ export async function buildReportPdfDocument(
       continue;
     }
 
-    const canvas = await captureSectionToCanvas(section, resolveColor);
+    const canvas = await captureSectionToCanvas(section, resolveColor, scrubbedCss);
     if (canvas.width === 0 || canvas.height === 0) continue;
 
     // Стандартный портретный лист А4 (210×297 мм) с рамкой ГОСТ (20 мм слева, 5 мм по остальным краям)
@@ -375,5 +531,6 @@ export async function exportReportToPdf(
 ): Promise<void> {
   const pdf = await buildReportPdfDocument(elementId);
   const fileName = `Пояснительная_записка_Экология_${calc.cipher.cityCode}_${calc.cipher.wallCode}.pdf`;
-  pdf.save(fileName);
+  const pdfBlob = pdf.output('blob');
+  triggerBlobDownload(pdfBlob, fileName);
 }

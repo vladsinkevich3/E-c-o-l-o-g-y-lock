@@ -1,12 +1,13 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * Безопасный компонент отображения векторных SVG-схем и графиков с кнопками скачивания SVG/PNG
+ * Безопасный компонент отображения векторных SVG-схем и графиков с кнопками скачивания SVG / PNG / DWG
  */
 
 import React, { useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { extractSvgDimensions, svgStringToPngBytes } from './EcologyDiagrams';
+import { exportSvgToDwg } from '../export/dwgExport';
 
 interface SvgDiagramFrameProps {
   title: string;
@@ -15,6 +16,7 @@ interface SvgDiagramFrameProps {
   fileName: string;
   pngWidth?: number;
   pngHeight?: number;
+  dwgWidthMm?: number;
 }
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -36,8 +38,10 @@ export const SvgDiagramFrame: React.FC<SvgDiagramFrameProps> = ({
   fileName,
   pngWidth,
   pngHeight,
+  dwgWidthMm,
 }) => {
   const [isExportingPng, setIsExportingPng] = useState(false);
+  const [isExportingDwg, setIsExportingDwg] = useState(false);
 
   const dataUri = useMemo(() => {
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -65,6 +69,16 @@ export const SvgDiagramFrame: React.FC<SvgDiagramFrameProps> = ({
     }
   };
 
+  const handleDownloadDwg = () => {
+    if (isExportingDwg) return;
+    setIsExportingDwg(true);
+    try {
+      exportSvgToDwg(svg, `${fileName}.dwg`, dwgWidthMm);
+    } finally {
+      setIsExportingDwg(false);
+    }
+  };
+
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3 shadow-lg">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -89,6 +103,16 @@ export const SvgDiagramFrame: React.FC<SvgDiagramFrameProps> = ({
           >
             <Download className="w-3 h-3" />
             <span>{isExportingPng ? 'PNG...' : 'PNG'}</span>
+          </button>
+          <button
+            type="button"
+            disabled={isExportingDwg}
+            onClick={handleDownloadDwg}
+            title="Скачать чертёж в формате AutoCAD (.dwg)"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 disabled:opacity-50 text-amber-300 border border-amber-500/40 text-[11px] font-medium transition cursor-pointer"
+          >
+            <Download className="w-3 h-3" />
+            <span>{isExportingDwg ? 'DWG...' : 'DWG'}</span>
           </button>
         </div>
       </div>

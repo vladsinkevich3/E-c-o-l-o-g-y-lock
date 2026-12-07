@@ -5,7 +5,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { LineChart, FileSpreadsheet, Layers } from 'lucide-react';
+import { LineChart, FileSpreadsheet, Layers, Download } from 'lucide-react';
 import { FullCourseworkCalculation } from '../logic/calculations';
 import {
   generateA3CourseworkSheetSvg,
@@ -18,6 +18,7 @@ import {
   generateWindRoseSzzSvg,
 } from './EcologyDiagrams';
 import { SvgDiagramFrame } from './SvgDiagramFrame';
+import { exportSvgToDwg } from '../export/dwgExport';
 
 interface EcologyDiagramsTabProps {
   calc: FullCourseworkCalculation;
@@ -46,17 +47,27 @@ export const EcologyDiagramsTab: React.FC<EcologyDiagramsTabProps> = ({
             <span>Графическая часть курсовой работы (Лист А3 ЕСКД + 7 чертежей и графиков)</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Все схемы выполнены на чистом белом фоне в стандарте ЕСКД, учитывают снос факела на противоположные румбы и встраиваются в Word/PDF отчёты.
+            Все схемы выполнены на чистом белом фоне в стандарте ЕСКД, экспортируются в AutoCAD (.dwg), SVG, PNG и встраиваются в Word/PDF.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onExportExcel}
-          className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1.5 self-start sm:self-center cursor-pointer"
-        >
-          <FileSpreadsheet className="w-3.5 h-3.5" />
-          <span>Таблица расчёта в Excel</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+          <button
+            type="button"
+            onClick={() => exportSvgToDwg(a3SheetSvg, `Лист_А3_${calc.city.id}_${calc.cipher.wallCode}.dwg`, 420)}
+            className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Лист А3 (.dwg)</span>
+          </button>
+          <button
+            type="button"
+            onClick={onExportExcel}
+            className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>Таблица расчёта в Excel</span>
+          </button>
+        </div>
       </div>
 
       {/* Сводный чертёж Лист А3 (420×297 мм, ЕСКД) */}
@@ -72,6 +83,7 @@ export const EcologyDiagramsTab: React.FC<EcologyDiagramsTabProps> = ({
           fileName={`a3_sheet_${calc.city.id}`}
           pngWidth={1680}
           pngHeight={1188}
+          dwgWidthMm={420}
         />
       </div>
 

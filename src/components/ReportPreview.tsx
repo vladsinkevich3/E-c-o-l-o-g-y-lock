@@ -23,7 +23,8 @@ import {
   generateWindRoseOnlySvg,
   generateWindRoseSzzSvg,
 } from './EcologyDiagrams';
-import { Printer, Download, FileText, FileSpreadsheet, Lock, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Printer, Download, FileText, FileSpreadsheet, Lock, CheckCircle2, AlertTriangle, Compass } from 'lucide-react';
+import { exportSvgToDwg } from '../export/dwgExport';
 
 interface ReportPreviewProps {
   calc: FullCourseworkCalculation;
@@ -563,6 +564,15 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
               <span>Excel (.xlsx)</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => exportSvgToDwg(a3SheetSvg, `Лист_А3_${city.id}_${cipher.wallCode}.dwg`, 420)}
+            className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Compass className="w-3.5 h-3.5" />
+            <span>Лист А3 (.dwg)</span>
+          </button>
         </div>
       </div>
 

@@ -43,6 +43,9 @@ import {
   buildCourseworkXlsxBuffer,
 } from '../export/excelExport';
 import { buildCourseworkDocxBuffer } from '../export/wordExport';
+import { buildCourseworkDwgBuffer } from '../export/dwgExport';
+import { scrubUnsupportedCssColorFunctions } from '../export/pdfExport';
+import { DwgReader } from '@node-projects/acad-ts';
 
 test('Справочники экологии: города (>=115, включая Кишинёв, РФ, Украину, Беларусь), топлива табл. 6.12 и роза ветров = 100%', () => {
   assert.ok(Object.keys(CITIES_DATA).length >= 115, `Ожидалось >= 115 городов, получено ${Object.keys(CITIES_DATA).length}`);
@@ -438,3 +441,58 @@ test('Пользовательские города: создание, норм�
     }
   }
 });
+
+test('Экспорт чертежей в AutoCAD (.dwg AC1021): Лист А3 ЕСКД и все 7 графиков валидно читаются DwgReader', () => {
+  const calc = calculateCoursework(KHABAROVSK_DM_CIPHER);
+  const a3Svg = generateA3CourseworkSheetSvg(calc, 'light');
+  const a3Dwg = buildCourseworkDwgBuffer(a3Svg, 420);
+
+  assert.ok(a3Dwg.byteLength > 10000, 'Файл Листа А3 .dwg должен содержать векторную геометрию');
+  assert.equal(String.fromCharCode(...a3Dwg.slice(0, 6)), 'AC1021');
+
+  const parsedA3 = new DwgReader(a3Dwg.slice().buffer).read();
+  const entities = [...(parsedA3.entities ?? [])];
+  assert.ok(entities.length > 80, `Ожидалось > 80 CAD-примитивов на Листе А3, получено ${entities.length}`);
+  const textValues = entities
+    .filter((e) => e.objectName === 'TEXT')
+    .map((e) => (e as { value?: string }).value || '');
+  assert.ok(
+    textValues.some((v) => v.includes('Схема санитарно-защитной зоны')),
+    'В DWG должна сохраняться кириллическая текстовая подпись'
+  );
+  assert.ok(
+    textValues.some((v) => v.includes('Курсовая работа')),
+    'В DWG должна присутствовать основная надпись ЕСКД'
+  );
+
+  for (const gen of [
+    generateWindRoseOnlySvg,
+    generateWindRoseSzzSvg,
+    generateBoilerProcessSvg,
+    generateKNo2ChartSvg,
+    generateDispersionProfileSvg,
+    generateTransversePlanSvg,
+    generateEconomicsChartSvg,
+  ]) {
+    const dwgBytes = buildCourseworkDwgBuffer(gen(calc, 'light'));
+    assert.equal(String.fromCharCode(...dwgBytes.slice(0, 6)), 'AC1021');
+    const doc = new DwgReader(dwgBytes.slice().buffer).read();
+    assert.ok([...(doc.entities ?? [])].length >= 10);
+  }
+});
+
+test('Очистка Tailwind v4 CSS для PDF-экспорта: вложенные color-mix(...) и oklch(...) полностью удаляются', () => {
+  const dirtyCss = [
+    ':root { --color-amber-900: oklch(41.4% .112 45.904); }',
+    '.shadow-test { --tw-shadow-color: color-mix(in oklab, color-mix(in oklab, var(--color-amber-900) 40%, transparent) var(--tw-shadow-alpha)); }',
+    '.bg-test { background-color: oklch(0.95 0.02 220); color: oklab(0.2 0 0); }',
+  ].join('\n');
+
+  const cleanCss = scrubUnsupportedCssColorFunctions(dirtyCss, (fn) =>
+    fn.includes('0.95') ? 'rgba(235, 245, 250, 1)' : 'rgba(15, 23, 42, 1)'
+  );
+
+  assert.ok(!/oklch\(|oklab\(|color-mix\(/i.test(cleanCss), `Остались неподдерживаемые функции: ${cleanCss}`);
+  assert.ok(cleanCss.includes('rgba(235, 245, 250, 1)'));
+});
+
