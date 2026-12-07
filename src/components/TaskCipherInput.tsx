@@ -608,10 +608,16 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 }}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500 disabled:opacity-60"
               >
-                {Object.values(FUELS_CATALOG).map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name} (Qнр={f.Qnp}, Ap={f.Ap}%, Sp={f.Sp}%)
-                  </option>
+                {Array.from(new Set(Object.values(FUELS_CATALOG).map((f) => f.basin))).map((basin) => (
+                  <optgroup key={basin} label={basin}>
+                    {Object.values(FUELS_CATALOG)
+                      .filter((f) => f.basin === basin)
+                      .map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name} (Qнр={f.Qnp}, Ap={f.Ap}%, Sp={f.Sp}%)
+                        </option>
+                      ))}
+                  </optgroup>
                 ))}
               </select>
             </div>

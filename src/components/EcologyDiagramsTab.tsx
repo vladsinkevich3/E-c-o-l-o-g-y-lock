@@ -5,9 +5,10 @@
  */
 
 import React, { useMemo } from 'react';
-import { LineChart, FileSpreadsheet } from 'lucide-react';
+import { LineChart, FileSpreadsheet, Layers } from 'lucide-react';
 import { FullCourseworkCalculation } from '../logic/calculations';
 import {
+  generateA3CourseworkSheetSvg,
   generateBoilerProcessSvg,
   generateDispersionProfileSvg,
   generateEconomicsChartSvg,
@@ -27,6 +28,7 @@ export const EcologyDiagramsTab: React.FC<EcologyDiagramsTabProps> = ({
   calc,
   onExportExcel,
 }) => {
+  const a3SheetSvg = useMemo(() => generateA3CourseworkSheetSvg(calc, 'light'), [calc]);
   const windOnlySvg = useMemo(() => generateWindRoseOnlySvg(calc, 'light'), [calc]);
   const roseSzzSvg = useMemo(() => generateWindRoseSzzSvg(calc, 'light'), [calc]);
   const processSvg = useMemo(() => generateBoilerProcessSvg(calc, 'light'), [calc]);
@@ -41,10 +43,10 @@ export const EcologyDiagramsTab: React.FC<EcologyDiagramsTabProps> = ({
         <div>
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <LineChart className="w-5 h-5 text-sky-400" />
-            <span>Графическая часть курсовой работы (7 чертежей и графиков на белом фоне)</span>
+            <span>Графическая часть курсовой работы (Лист А3 ЕСКД + 7 чертежей и графиков)</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Все схемы выполнены на белом фоне, учитывают снос факела на противоположные румбы и встраиваются в Word/PDF отчёты.
+            Все схемы выполнены на чистом белом фоне в стандарте ЕСКД, учитывают снос факела на противоположные румбы и встраиваются в Word/PDF отчёты.
           </p>
         </div>
         <button
@@ -55,6 +57,22 @@ export const EcologyDiagramsTab: React.FC<EcologyDiagramsTabProps> = ({
           <FileSpreadsheet className="w-3.5 h-3.5" />
           <span>Таблица расчёта в Excel</span>
         </button>
+      </div>
+
+      {/* Сводный чертёж Лист А3 (420×297 мм, ЕСКД) */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-400 px-1">
+          <Layers className="w-4 h-4" />
+          <span>Сводный графический лист курсовой работы — Формат А3 (420×297 мм)</span>
+        </div>
+        <SvgDiagramFrame
+          title="Лист 1 (Формат А3). Экологическое обоснование проектируемого промышленного объекта"
+          subtitle={`г. ${calc.city.name} · ${calc.fuel.mark} · КОП = ${calc.section5.KOP.toFixed(1)} (${calc.section5.hazardCategory} кат.) · СЗЗ max = ${calc.section5.szzMax.toFixed(0)} м · Cм = ${calc.section5.C_m.toFixed(4)} мг/м³`}
+          svg={a3SheetSvg}
+          fileName={`a3_sheet_${calc.city.id}`}
+          pngWidth={1680}
+          pngHeight={1188}
+        />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">

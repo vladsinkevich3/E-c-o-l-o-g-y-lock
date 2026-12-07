@@ -305,6 +305,54 @@ export const DispersionSzzCalculator: React.FC<DispersionSzzCalculatorProps> = (
         </div>
       </div>
 
+      {/* Таблица 5.3 Приземные концентрации по всем ЗВ и группе суммации в контрольной точке */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
+        <div>
+          <h3 className="text-sm font-bold text-white">
+            Таблица 5.3 — Результаты расчёта приземных концентраций в точке (X = {inputs.controlPointX} м; Y = {inputs.controlPointY} м)
+          </h3>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Сопоставление максимальных (Cм), осевых (Cx), поперечных (Cy) и действительных (Cдейств = Cy + Cф) концентраций с ПДКмр.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400">
+                <th className="py-2 pr-3">Загрязняющее вещество</th>
+                <th className="py-2 px-2 text-right">Xм, м</th>
+                <th className="py-2 px-2 text-right">Cм, мг/м³</th>
+                <th className="py-2 px-2 text-right">Cx, мг/м³</th>
+                <th className="py-2 px-2 text-right">Cy, мг/м³</th>
+                <th className="py-2 px-2 text-right">Cф, мг/м³</th>
+                <th className="py-2 px-2 text-right">Cдейств, мг/м³</th>
+                <th className="py-2 px-2 text-right">ПДКмр, мг/м³</th>
+                <th className="py-2 pl-2 text-right">Доля ПДКмр</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/70 font-mono">
+              {section5.pointConcentrations.map((row) => (
+                <tr key={row.id} className={row.isDominant ? 'bg-amber-950/20' : 'hover:bg-slate-800/30'}>
+                  <td className="py-2 pr-3 font-sans font-semibold text-white">
+                    {row.name} {row.isDominant && <span className="ml-1 text-[10px] text-amber-400">(домин.)</span>}
+                  </td>
+                  <td className="py-2 px-2 text-right text-slate-300">{row.X_m.toFixed(1)}</td>
+                  <td className="py-2 px-2 text-right text-amber-300">{row.C_m.toFixed(4)}</td>
+                  <td className="py-2 px-2 text-right text-slate-300">{row.C_x.toFixed(4)}</td>
+                  <td className="py-2 px-2 text-right text-sky-300">{row.C_y.toFixed(4)}</td>
+                  <td className="py-2 px-2 text-right text-slate-400">{row.cBackground.toFixed(4)}</td>
+                  <td className={`py-2 px-2 text-right font-bold ${row.isPointCompliant ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {row.C_actual.toFixed(4)}
+                  </td>
+                  <td className="py-2 px-2 text-right text-slate-400">{row.pdkMr.toFixed(3)}</td>
+                  <td className="py-2 pl-2 text-right text-slate-200">{(row.pdkRatioPercent / 100).toFixed(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       {/* Векторные графики и схемы раздела 5 на белом фоне */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <SvgDiagramFrame

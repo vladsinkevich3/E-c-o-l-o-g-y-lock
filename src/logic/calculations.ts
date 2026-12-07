@@ -53,9 +53,32 @@ export interface PollutantEmissionResult {
   Pi_i: number; // Комплексный показатель влияния на загрязнение Пi = Lп·R, м³/с
   ndv_gs: number; // Предельно/нормативно допустимый выброс НДВ, г/с
   ndv_tpy: number; // Годовой норматив НДВ', т/год
+  C_ndv_gm3: number; // Концентрация в устье трубы при выбросе на уровне НДВ, г/м³
   excess_tpy: number; // Превышение выброса max(0, M' - НДВ'), т/год
   isNdvCompliant: boolean; // M' <= НДВ'
   kopTerm: number; // Слагаемое КОП для данного вещества
+}
+
+export interface PointDispersionItem {
+  id: string;
+  name: string;
+  formula: string;
+  F: number;
+  M_gs: number;
+  pdkMr: number;
+  cBackground: number;
+  X_m: number;
+  C_m: number;
+  C_m_withBg: number;
+  xRatio: number;
+  S1: number;
+  C_x: number;
+  C_y: number;
+  C_actual: number;
+  pdkRatioPercent: number;
+  isCmCompliant: boolean;
+  isPointCompliant: boolean;
+  isDominant: boolean;
 }
 
 export interface SummationGroup7Result {
@@ -71,6 +94,7 @@ export interface SummationGroup7Result {
   Pi_p: number; // м³/с
   ndv_gs: number; // НДВ группы суммации, г/с
   ndv_tpy: number; // НДВ' группы суммации, т/год
+  C_ndv_gm3: number; // Концентрация при НДВ, г/м³
   isNdvCompliant: boolean;
 }
 
@@ -177,12 +201,14 @@ export interface FullCourseworkCalculation {
   };
   section4: {
     L_d: number; // Объёмный расход дымовых газов Lд, м³/с
+    L_d_annual: number; // Годовой объём выбросов дымовых газов Lд.год, м³/год
     D_stack: number; // Диаметр устья трубы D, м
     deltaT: number; // Разность температур Δt = tд - tв, °C
     f_param: number; // Параметр f
     v_m: number; // Параметр vм, м/с
     m_coef: number; // Коэффициент m
     n_coef: number; // Коэффициент n
+    K_p_gas: number; // Комплексный множитель рассеивания Kр (для F=1.0)
     group7: SummationGroup7Result;
     dominant: {
       id: string;
@@ -219,6 +245,7 @@ export interface FullCourseworkCalculation {
     isPointCompliant: boolean; // Cдейств <= ПДКмр
     pdkRatioPercent: number; // % от ПДКмр
     recommendedH: number; // Оценочная минимальная высота трубы при нарушении ПДК, м
+    pointConcentrations: PointDispersionItem[]; // Расчёт рассеивания по всем веществам и группе суммации (табл. 5.3)
     axialCurve: DispersionCurvePoint[];
     transverseCurve: TransverseCurvePoint[];
   };
@@ -450,6 +477,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
     ((273 + flueGasTemp) / 293) *
     B_sec *
     1e-3; // м³/с
+  const L_d_annual = L_d * 3600 * operatingHours; // м³/год
 
   const D_stack = Math.sqrt((4 * L_d) / (Math.PI * gasVelocity));
   const deltaT = Math.max(1, flueGasTemp - city.t_v);
@@ -505,6 +533,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
 
   const denominatorBase = city.A * m_coef * n_coef * city.eta_p;
   const numeratorBase = stackHeight * stackHeight * Math.cbrt(L_d * deltaT);
+  const K_p_gas = denominatorBase > 0 ? numeratorBase / denominatorBase : 0;
 
   const pollutants: PollutantEmissionResult[] = rawPollutantInputs.map((item) => {
     const std = POLLUTANTS_STANDARDS[item.id];
@@ -527,6 +556,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
         ? (Math.max(0, pdkMr - cBackground) * numeratorBase) / (denominatorBase * F)
         : 0;
     const ndv_tpy = ndv_gs * factorAnnual;
+    const C_ndv_gm3 = L_d > 0 ? ndv_gs / L_d : 0;
     const excess_tpy = Math.max(0, M_tpy - ndv_tpy);
     const isNdvCompliant = M_tpy <= ndv_tpy + 1e-6;
 
@@ -553,6 +583,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
       Pi_i,
       ndv_gs,
       ndv_tpy,
+      C_ndv_gm3,
       excess_tpy,
       isNdvCompliant,
       kopTerm,
@@ -572,6 +603,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
   const Pi_p_g7 = L_p_g7 * R_p_g7;
   const ndv_g7_gs = no2Row.ndv_gs;
   const ndv_g7_tpy = no2Row.ndv_tpy;
+  const C_ndv_g7_gm3 = L_d > 0 ? ndv_g7_gs / L_d : 0;
 
   const group7: SummationGroup7Result = {
     name: 'Группа суммации №7 (NO₂ + SO₂ → приведено к NO₂)',
@@ -586,6 +618,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
     Pi_p: Pi_p_g7,
     ndv_gs: ndv_g7_gs,
     ndv_tpy: ndv_g7_tpy,
+    C_ndv_gm3: C_ndv_g7_gm3,
     isNdvCompliant: M_p_gs <= ndv_g7_gs + 1e-6,
   };
 
@@ -677,6 +710,74 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
   const C_actual = C_y + dominant.cBackground;
   const isPointCompliant = C_actual <= dominant.pdkMr + 1e-6;
   const pdkRatioPercent = dominant.pdkMr > 0 ? (C_actual / dominant.pdkMr) * 100 : 0;
+
+  // Полный расчёт приземных концентраций в точке (X; Y) для всех ЗВ и группы суммации №7 (табл. 5.3)
+  const computePointDispersionFor = (params: {
+    id: string;
+    name: string;
+    formula: string;
+    F: number;
+    M_gs: number;
+    pdkMr: number;
+    cBackground: number;
+  }): PointDispersionItem => {
+    const xm = ((5 - params.F) / 4) * d_coef * stackHeight;
+    const cm =
+      numeratorBase > 0
+        ? (city.A * params.M_gs * params.F * m_coef * n_coef * city.eta_p) / numeratorBase
+        : 0;
+    const cmWithBg = cm + params.cBackground;
+    const xr = xm > 0 ? controlPointX / xm : 0;
+    const s1 = computeS1(xr, params.F);
+    const cx = s1 * cm;
+    const cy = S2 * cx;
+    const cActual = cy + params.cBackground;
+    const pdkPct = params.pdkMr > 0 ? (cActual / params.pdkMr) * 100 : 0;
+    return {
+      id: params.id,
+      name: params.name,
+      formula: params.formula,
+      F: params.F,
+      M_gs: params.M_gs,
+      pdkMr: params.pdkMr,
+      cBackground: params.cBackground,
+      X_m: xm,
+      C_m: cm,
+      C_m_withBg: cmWithBg,
+      xRatio: xr,
+      S1: s1,
+      C_x: cx,
+      C_y: cy,
+      C_actual: cActual,
+      pdkRatioPercent: pdkPct,
+      isCmCompliant: cmWithBg <= params.pdkMr + 1e-6,
+      isPointCompliant: cActual <= params.pdkMr + 1e-6,
+      isDominant: params.id === dominant.id,
+    };
+  };
+
+  const pointConcentrations: PointDispersionItem[] = [
+    ...pollutants.map((p) =>
+      computePointDispersionFor({
+        id: p.id,
+        name: p.name,
+        formula: p.formula,
+        F: p.F,
+        M_gs: p.M_gs,
+        pdkMr: p.pdkMr,
+        cBackground: p.cBackground,
+      })
+    ),
+    computePointDispersionFor({
+      id: 'group7',
+      name: 'Группа суммации (NO₂ + SO₂)',
+      formula: 'NO₂ + SO₂ (Гр. №7)',
+      F: 1.0,
+      M_gs: group7.M_p_gs,
+      pdkMr: group7.pdkMr,
+      cBackground: group7.cBackground,
+    }),
+  ];
 
   // Оценка минимальной достаточной высоты трубы, если Cm + Cф > ПДКмр
   let recommendedH = stackHeight;
@@ -941,12 +1042,14 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
     },
     section4: {
       L_d,
+      L_d_annual,
       D_stack,
       deltaT,
       f_param,
       v_m,
       m_coef,
       n_coef,
+      K_p_gas,
       group7,
       dominant,
     },
@@ -974,6 +1077,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
       isPointCompliant,
       pdkRatioPercent,
       recommendedH,
+      pointConcentrations,
       axialCurve,
       transverseCurve,
     },

@@ -153,7 +153,7 @@ function sanitizeClonedSection(
       el.style.border = 'none';
     } else if (el.getAttribute('data-testid') === 'gost-sheet-frame') {
       el.style.border = 'none';
-      el.style.padding = '6px 8px';
+      el.style.padding = el.getAttribute('data-no-frame') === '1' ? '0' : '6px 8px';
     }
   });
 }
@@ -208,30 +208,52 @@ export async function buildReportPdfDocument(
   const sections = Array.from(element.querySelectorAll<HTMLElement>(':scope > section'));
   const targets = sections.length > 0 ? sections : [element];
 
+  const firstIsA3 = targets[0]?.getAttribute('data-page-format') === 'a3-landscape';
   const pdf = new jsPDF({
-    orientation: 'portrait',
+    orientation: firstIsA3 ? 'landscape' : 'portrait',
     unit: 'mm',
-    format: 'a4',
+    format: firstIsA3 ? [420, 297] : 'a4',
     compress: true,
   });
-
-  // Внутренняя область внутри рамки ГОСТ (20..205 мм по X, 5..292 мм по Y) с отступом 4 мм от линии рамки
-  const contentX = 24;
-  const contentY = 9;
-  const contentWidthMm = 177; // 185 - 8 мм
-  const contentHeightMm = 279; // 287 - 8 мм
 
   let isFirstPage = true;
 
   for (const section of targets) {
+    const isA3Landscape = section.getAttribute('data-page-format') === 'a3-landscape';
     const canvas = await captureSectionToCanvas(section, resolveColor);
     if (canvas.width === 0 || canvas.height === 0) continue;
 
+    if (isA3Landscape) {
+      if (!isFirstPage) {
+        pdf.addPage([420, 297], 'landscape');
+      }
+      isFirstPage = false;
+
+      // Лист А3 (420×297 мм): чертёж SVG уже содержит рамку ЕСКД (20 мм слева, 5 мм по краям) и основную надпись
+      const boxX = 4;
+      const boxY = 4;
+      const boxW = 412;
+      const boxH = 289;
+      const scale = Math.min(boxW / canvas.width, boxH / canvas.height);
+      const drawW = canvas.width * scale;
+      const drawH = canvas.height * scale;
+      const offsetX = boxX + (boxW - drawW) / 2;
+      const offsetY = boxY + (boxH - drawH) / 2;
+
+      const imgData = canvas.toDataURL('image/png');
+      pdf.addImage(imgData, 'PNG', offsetX, offsetY, drawW, drawH);
+      continue;
+    }
+
+    // Стандартный портретный лист А4 (210×297 мм) с рамкой ГОСТ (20 мм слева, 5 мм по остальным краям)
+    const contentX = 24;
+    const contentY = 9;
+    const contentWidthMm = 177; // 185 - 8 мм
+    const contentHeightMm = 279; // 287 - 8 мм
     const totalRenderHeightMm = (canvas.height * contentWidthMm) / canvas.width;
 
-    // Если секция целиком помещается на 1 лист A4 (с допуском 3% по высоте — масштабируем аккуратно)
     if (totalRenderHeightMm <= contentHeightMm * 1.03) {
-      if (!isFirstPage) pdf.addPage();
+      if (!isFirstPage) pdf.addPage('a4', 'portrait');
       isFirstPage = false;
 
       const scaleFit = totalRenderHeightMm > contentHeightMm ? contentHeightMm / totalRenderHeightMm : 1;
@@ -243,7 +265,7 @@ export async function buildReportPdfDocument(
       pdf.addImage(imgData, 'JPEG', offsetX, contentY, drawW, drawH);
       drawGostPageFrame(pdf);
     } else {
-      // Длинная секция — аккуратно нарезаем по высоте листа A4 с рамкой ГОСТ на каждой странице
+      // Длинная секция — нарезаем по высоте листа A4 с рамкой ГОСТ на каждой странице
       const slicePxHeight = Math.floor((contentHeightMm * canvas.width) / contentWidthMm);
       let srcY = 0;
 
@@ -259,7 +281,7 @@ export async function buildReportPdfDocument(
           sCtx.drawImage(canvas, 0, srcY, canvas.width, curSliceH, 0, 0, canvas.width, curSliceH);
         }
 
-        if (!isFirstPage) pdf.addPage();
+        if (!isFirstPage) pdf.addPage('a4', 'portrait');
         isFirstPage = false;
 
         const sliceHeightMm = (curSliceH * contentWidthMm) / canvas.width;

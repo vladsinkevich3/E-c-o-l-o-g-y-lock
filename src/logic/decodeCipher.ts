@@ -162,8 +162,16 @@ function buildCityLookupMaps(): {
   idByToken: Record<string, string>;
   sortedNameEntries: Array<[string, string]>;
 } {
-  const idByToken: Record<string, string> = {};
-  const nameEntries: Array<[string, string]> = [];
+  const idByToken: Record<string, string> = {
+    ростов: 'РНД',
+    новгород: 'НВГ',
+    великийновгород: 'НВГ',
+  };
+  const nameEntries: Array<[string, string]> = [
+    ['ростов', 'РНД'],
+    ['великийновгород', 'НВГ'],
+    ['новгород', 'НВГ'],
+  ];
   for (const [id, data] of Object.entries(getAllCitiesMap())) {
     idByToken[id.toLowerCase()] = id;
     const normName = data.name.toLowerCase().replace(/[\s\-]/g, '');
@@ -180,7 +188,35 @@ for (const f of Object.values(FUELS_CATALOG)) {
   FUEL_CODE_TO_ID[f.id.toLowerCase()] = f.id;
   FUEL_CODE_TO_ID[f.code.toLowerCase()] = f.id;
   FUEL_CODE_TO_ID[f.mark.toLowerCase()] = f.id;
+  for (const part of f.mark.split(/[,/]+/)) {
+    const cleaned = part.trim().toLowerCase();
+    if (cleaned && !FUEL_CODE_TO_ID[cleaned]) {
+      FUEL_CODE_TO_ID[cleaned] = f.id;
+    }
+  }
 }
+Object.assign(FUEL_CODE_TO_ID, {
+  аш: 'donetsk_ash',
+  асш: 'donetsk_ash',
+  гконц: 'donetsk_gconc',
+  гконцентрат: 'donetsk_gconc',
+  б3: 'chelyabinsk_bz',
+  бз: 'chelyabinsk_bz',
+  дсш: 'kuznetsk_dr',
+  гм: 'kuznetsk_gr',
+  гсш: 'kuznetsk_gr',
+  к2сш: 'karaganda_kssh',
+  ксш: 'karaganda_kssh',
+  к2: 'karaganda_k',
+  осшлам: 'kuznetsk_osshlam',
+  сс1ссм: 'kuznetsk_ss1ssm',
+  др: 'donetsk_dr',
+  гр: 'donetsk_gr',
+  тр: 'donetsk_tr',
+  кр: 'karaganda_kr',
+  жр: 'donetsk_zhr',
+  г6р: 'chelyabinsk_g6r',
+});
 
 const FURNACE_CODE_TO_ID: Record<string, string> = {};
 for (const fn of Object.values(FURNACES_CATALOG)) {

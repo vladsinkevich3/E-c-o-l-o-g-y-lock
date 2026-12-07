@@ -692,6 +692,483 @@ export function generateEconomicsChartSvg(
 </svg>`;
 }
 
+function catmullRomClosedPath(pts: Array<{ x: number; y: number }>, tension = 0.22): string {
+  const n = pts.length;
+  if (n < 3) return '';
+  let d = `M ${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+    const p3 = pts[(i + 2) % n];
+    const cp1x = p1.x + (p2.x - p0.x) * tension;
+    const cp1y = p1.y + (p2.y - p0.y) * tension;
+    const cp2x = p2.x - (p3.x - p1.x) * tension;
+    const cp2y = p2.y - (p3.y - p1.y) * tension;
+    d += ` C ${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+  }
+  return d + ' Z';
+}
+
+function abbreviateFio(fullName?: string, fallback = 'Синькевич В.А.'): string {
+  const raw = (fullName || '').trim();
+  if (!raw) return fallback;
+  const parts = raw.split(/\s+/);
+  if (parts.length === 1) return parts[0];
+  if (parts.length === 2) return `${parts[0]} ${parts[1][0]}.`;
+  return `${parts[0]} ${parts[1][0]}.${parts[2][0]}.`;
+}
+
+function formatA3Money(val: number): string {
+  if (!Number.isFinite(val)) return '0';
+  if (val >= 10000) return Math.round(val).toString();
+  if (val >= 100) return val.toFixed(1).replace('.', ',');
+  return val.toFixed(2).replace('.', ',');
+}
+
+/**
+ * Сводный чертёж графической части курсовой работы: Лист А3 (ЕСКД, ландшафт 420×297 мм)
+ * Воспроизводит компоновку, штриховки, схемы и основную надпись ГОСТ 2.104-2006 по образцу БНТУ.
+ */
+export function generateA3CourseworkSheetSvg(
+  calc: FullCourseworkCalculation,
+  _theme: DiagramTheme = 'light'
+): string {
+  const W = 1680;
+  const H = 1188;
+  const fontMain = "'Segoe UI', 'Liberation Sans', Arial, sans-serif";
+  const fontMono = "'Consolas', 'DejaVu Sans Mono', monospace";
+
+  const { city, windRose, fuel, furnace, collector, inputs, section3, section4, section5, section6, section7, cipher } = calc;
+
+  // --- 1. СЗЗ и роза ветров (верх-лево) ---
+  const szzCx = 425;
+  const szzCy = 368;
+  const maxSzzR = 232;
+  const maxSzzVal = Math.max(section5.szzMax, section5.l0, 1);
+  const rL0 = Math.max(46, Math.min(maxSzzR * 0.72, (section5.l0 / maxSzzVal) * maxSzzR));
+  const maxWind = Math.max(...WIND_DIRECTION_ORDER.map((d) => windRose[d] || 0), 12.5);
+  const maxWindR = Math.max(58, Math.min(115, rL0 * 1.15));
+
+  const compassAngles: Record<string, number> = {
+    N: -90,
+    NE: -45,
+    E: 0,
+    SE: 45,
+    S: 90,
+    SW: 135,
+    W: 180,
+    NW: -135,
+  };
+
+  const szzOuterPts = section5.szzRose.map((item) => {
+    const rad = (compassAngles[item.direction] * Math.PI) / 180;
+    const r = (item.l_adopted / maxSzzVal) * maxSzzR;
+    return {
+      item,
+      rad,
+      r,
+      x: szzCx + r * Math.cos(rad),
+      y: szzCy + r * Math.sin(rad),
+    };
+  });
+
+  const windPts = WIND_DIRECTION_ORDER.map((dir) => {
+    const rad = (compassAngles[dir] * Math.PI) / 180;
+    const pct = windRose[dir] || 0;
+    const r = (pct / maxWind) * maxWindR;
+    return {
+      dir,
+      pct,
+      rad,
+      x: szzCx + r * Math.cos(rad),
+      y: szzCy + r * Math.sin(rad),
+    };
+  });
+
+  const szzContourPath = catmullRomClosedPath(szzOuterPts.map((p) => ({ x: p.x, y: p.y })), 0.22);
+  const windPolygonStr = windPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+
+  // Румбы и значения СЗЗ
+  const szzAxesSvg = WIND_DIRECTION_ORDER.map((dir) => {
+    const rad = (compassAngles[dir] * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const axisR = 248;
+    const lblR = 272;
+    const lx = szzCx + lblR * cos;
+    const ly = szzCy + lblR * sin;
+    const anchor = Math.abs(cos) < 0.2 ? 'middle' : cos > 0 ? 'start' : 'end';
+    const szzEntry = szzOuterPts.find((p) => p.item.direction === dir)!;
+    const windEntry = windPts.find((p) => p.dir === dir)!;
+
+    // Положение подписи размера СЗЗ (только для лучей > l0 или основных осей)
+    const showSzzDim = szzEntry.item.l_adopted > section5.l0 + 1;
+    const dimX = szzEntry.x + 12 * cos;
+    const dimY = szzEntry.y + 14 * sin + (sin > 0.2 ? 6 : sin < -0.2 ? -4 : 3);
+
+    const wLblR = Math.max(28, Math.hypot(windEntry.x - szzCx, windEntry.y - szzCy) + 15);
+    const wLblX = szzCx + wLblR * cos;
+    const wLblY = szzCy + wLblR * sin + 4;
+
+    return `
+      <line x1="${szzCx}" y1="${szzCy}" x2="${(szzCx + axisR * cos).toFixed(1)}" y2="${(szzCy + axisR * sin).toFixed(1)}" stroke="#1e293b" stroke-width="0.9"/>
+      <text x="${lx.toFixed(1)}" y="${(ly + 6).toFixed(1)}" text-anchor="${anchor}" fill="#000000" font-size="18" font-style="italic" font-weight="600" font-family="${fontMain}">${WIND_DIRECTION_LABELS[dir]}</text>
+      <circle cx="${windEntry.x.toFixed(1)}" cy="${windEntry.y.toFixed(1)}" r="2.2" fill="#000000"/>
+      <text x="${wLblX.toFixed(1)}" y="${wLblY.toFixed(1)}" text-anchor="middle" fill="#0f172a" font-size="11.5" font-weight="600" font-family="${fontMain}">${Math.round(windEntry.pct)}%</text>
+      ${
+        showSzzDim
+          ? `<text x="${dimX.toFixed(1)}" y="${dimY.toFixed(1)}" text-anchor="${anchor}" fill="#000000" font-size="12.5" font-weight="700" font-family="${fontMono}">${Math.round(szzEntry.item.l_adopted)}</text>`
+          : ''
+      }
+    `;
+  }).join('');
+
+  // --- 2. Материальный баланс котельной (верх-право) ---
+  const fuelShortTitle = `${fuel.category === 'gas' ? 'Газ' : fuel.category === 'mazut' ? 'Мазут' : 'Уголь'} ${fuel.mark}`;
+  const fuelUnitShort = fuel.isGas ? 'тыс. м³/год' : 'т/год';
+  const lgUnitShort = fuel.isGas ? 'м³/м³' : 'м³/кг';
+
+  const balStartY = 98;
+  const balH = 148;
+  const nPol = section3.pollutants.length;
+  const outputArrowsSvg = section3.pollutants
+    .map((p, idx) => {
+      const y = balStartY + ((idx + 0.5) / nPol) * balH;
+      return `
+        <line x1="1365" y1="${y.toFixed(1)}" x2="1628" y2="${y.toFixed(1)}" stroke="#000000" stroke-width="1.3" marker-end="url(#a3Arrow)"/>
+        <text x="1488" y="${(y - 6).toFixed(1)}" text-anchor="middle" fill="#000000" font-size="13.5" font-style="italic" font-family="${fontMain}">П(${escapeXml(p.formula)}) = ${p.M_gs.toFixed(2)} г/с</text>
+      `;
+    })
+    .join('');
+
+  // --- 3. Таблица НДВ и КОП (середина-право) ---
+  const ndvRows = section3.pollutants;
+  const rowH = 30;
+  const ndvTableY = 342;
+  const ndvHeaderH = 34;
+  const ndvRowsSvg = ndvRows
+    .map((p, idx) => {
+      const y = ndvTableY + ndvHeaderH + idx * rowH;
+      return `
+        <line x1="1080" y1="${y}" x2="1480" y2="${y}" stroke="#000000" stroke-width="1"/>
+        <text x="1180" y="${y + 21}" text-anchor="middle" fill="#000000" font-size="15" font-style="italic" font-family="${fontMain}">${escapeXml(p.formula)}</text>
+        <text x="1380" y="${y + 21}" text-anchor="middle" fill="#000000" font-size="15" font-family="${fontMono}">${p.ndv_tpy.toFixed(2).replace('.', ',')}</text>
+      `;
+    })
+    .join('');
+  const ndvTableTotalH = ndvHeaderH + ndvRows.length * rowH;
+
+  // --- 4. Диаграмма ущерба и текущих затрат (низ-лево) ---
+  const barItems = [
+    { label: '∑Ув', val: section6.sumDamage_noCleanup, hatch: 'url(#hDiagR)' },
+    { label: '∑Ун', val: section6.sumTaxes_noCleanup, hatch: 'url(#hDiagL)' },
+    { label: '∑Уш', val: section6.sumFines_noCleanup, hatch: 'url(#hCross)' },
+    { label: '∑Уполн.', val: section6.sumTotalDamage_noCleanup, hatch: 'url(#hBrickSmall)' },
+    { label: '∑Уф', val: section6.sumDamage_actual, hatch: 'url(#hDiagR)' },
+    { label: '∑Ун', val: section6.sumTaxes_actual, hatch: 'url(#hDiagL)' },
+    { label: '∑Уш', val: section6.sumFines_actual, hatch: 'url(#hCross)' },
+    { label: '∑Уф.полн', val: section6.sumTotalDamage_actual, hatch: 'url(#hBrickSmall)' },
+    { label: 'За', val: section7.Z_a, hatch: 'url(#hHoriz)' },
+    { label: 'Зр', val: section7.Z_r, hatch: 'url(#hVert)' },
+    { label: 'Зэ', val: section7.Z_e, hatch: 'url(#hGrid)' },
+    { label: 'Зт', val: section7.Z_tek, hatch: 'url(#hDiagDense)' },
+  ];
+  const maxBarVal = Math.max(...barItems.map((b) => b.val), 10);
+  const barBaseY = 942;
+  const maxBarH = 186;
+  const barStartX = 122;
+  const barStep = 76;
+  const barW = 42;
+
+  const econBarsSvg = barItems
+    .map((b, idx) => {
+      const bx = barStartX + idx * barStep;
+      const ratio =
+        b.val <= 0
+          ? 0.03
+          : Math.max(0.08, Math.pow(Math.log10(1 + b.val) / Math.log10(1 + maxBarVal), 1.35));
+      const bh = Math.round(maxBarH * Math.min(1, ratio));
+      const by = barBaseY - bh;
+      const labelStr = `${formatA3Money(b.val)} у.е.`;
+      // Чтобы подписи соседних высоких столбцов не накладывались, чередуем смещение по вертикали при необходимости
+      const yOffset = idx % 2 === 0 ? -10 : -22;
+      return `
+        <rect x="${bx}" y="${by}" width="${barW}" height="${bh}" fill="${b.hatch}" stroke="#000000" stroke-width="1.2"/>
+        <text x="${bx + barW / 2}" y="${by + yOffset}" text-anchor="middle" fill="#000000" font-size="11.5" font-weight="600" font-family="${fontMain}">${labelStr}</text>
+        <text x="${bx + barW / 2}" y="${barBaseY + 18}" text-anchor="middle" fill="#000000" font-size="13" font-style="italic" font-weight="600" font-family="${fontMain}">${b.label}</text>
+      `;
+    })
+    .join('');
+
+  // --- 5. Рассеивание в атмосфере (справа над штампом) ---
+  const stackCx = 1225;
+  const stackBaseY = 900;
+  const stackTopY = 706;
+  const stackBotHalf = 36;
+  const stackTopHalf = 14;
+  const stackPoly = `${stackCx - stackTopHalf},${stackTopY} ${stackCx + stackTopHalf},${stackTopY} ${stackCx + stackBotHalf},${stackBaseY} ${stackCx - stackBotHalf},${stackBaseY}`;
+
+  // --- 6. Основная надпись ГОСТ 2.104-2006 (нижний правый угол) ---
+  const stX = 1110;
+  const stY = 998;
+  const stW = 550; // до 1660
+  const stH = 170; // до 1168
+  const shortStudent = abbreviateFio(cipher.studentName, 'Синькевич В.А.');
+  const shortReviewer = abbreviateFio(cipher.reviewerName, 'Золотарева И.М.');
+  const groupCode = escapeXml(cipher.groupName || '11004224');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="auto" style="background:#ffffff;display:block">
+  <defs>
+    <marker id="a3Arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#000000"/>
+    </marker>
+    <pattern id="hDiagR" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="7" stroke="#000000" stroke-width="1"/>
+    </pattern>
+    <pattern id="hDiagL" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <line x1="0" y1="0" x2="0" y2="7" stroke="#000000" stroke-width="1"/>
+    </pattern>
+    <pattern id="hDiagDense" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="5" stroke="#000000" stroke-width="1.1"/>
+    </pattern>
+    <pattern id="hCross" width="7" height="7" patternUnits="userSpaceOnUse">
+      <path d="M 0 0 L 7 7 M 7 0 L 0 7" stroke="#000000" stroke-width="0.9"/>
+    </pattern>
+    <pattern id="hGrid" width="7" height="7" patternUnits="userSpaceOnUse">
+      <path d="M 0 3.5 L 7 3.5 M 3.5 0 L 3.5 7" stroke="#000000" stroke-width="0.8"/>
+    </pattern>
+    <pattern id="hHoriz" width="6" height="5" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="2.5" x2="6" y2="2.5" stroke="#000000" stroke-width="0.9"/>
+    </pattern>
+    <pattern id="hVert" width="5" height="6" patternUnits="userSpaceOnUse">
+      <line x1="2.5" y1="0" x2="2.5" y2="6" stroke="#000000" stroke-width="0.9"/>
+    </pattern>
+    <pattern id="hBrickSmall" width="10" height="8" patternUnits="userSpaceOnUse">
+      <rect width="10" height="8" fill="#ffffff"/>
+      <path d="M 0 4 L 10 4 M 0 8 L 10 8 M 5 0 L 5 4 M 0 4 L 0 8 M 10 4 L 10 8" stroke="#000000" stroke-width="0.85"/>
+    </pattern>
+    <pattern id="hBrickStack" width="12" height="9" patternUnits="userSpaceOnUse">
+      <rect width="12" height="9" fill="#ffffff"/>
+      <path d="M 0 4.5 L 12 4.5 M 0 9 L 12 9 M 6 0 L 6 4.5 M 0 4.5 L 0 9 M 12 4.5 L 12 9" stroke="#000000" stroke-width="0.95"/>
+    </pattern>
+  </defs>
+
+  <!-- Белый лист формата А3 (420×297 мм) -->
+  <rect width="${W}" height="${H}" fill="#ffffff"/>
+  <rect x="4" y="4" width="${W - 8}" height="${H - 8}" fill="none" stroke="#94a3b8" stroke-width="0.8"/>
+  <!-- Внутренняя рамка ГОСТ (поле подшивки 20 мм слева = 80px) -->
+  <rect x="80" y="20" width="1580" height="1148" fill="none" stroke="#000000" stroke-width="2.4"/>
+
+  <!-- Боковые графы подшивки (левое поле по ГОСТ 2.104) -->
+  <rect x="34" y="848" width="46" height="320" fill="none" stroke="#000000" stroke-width="1.2"/>
+  <line x1="57" y1="848" x2="57" y2="1168" stroke="#000000" stroke-width="1"/>
+  <line x1="34" y1="955" x2="80" y2="955" stroke="#000000" stroke-width="1"/>
+  <line x1="34" y1="1062" x2="80" y2="1062" stroke="#000000" stroke-width="1"/>
+
+  <!-- ==================== 1. СХЕМА САНИТАРНО-ЗАЩИТНОЙ ЗОНЫ (СЗЗ) ==================== -->
+  <text x="445" y="62" text-anchor="middle" fill="#000000" font-size="22" font-style="italic" font-family="${fontMain}">Схема санитарно-защитной зоны (СЗЗ)</text>
+
+  <!-- Теоретическая СЗЗ (окружность l0) -->
+  <circle cx="${szzCx}" cy="${szzCy}" r="${rL0.toFixed(1)}" fill="none" stroke="#334155" stroke-width="1.2" stroke-dasharray="6,4"/>
+  <!-- Фактическая СЗЗ (плавный замкнутый контур по 8 румбам) -->
+  <path d="${szzContourPath}" fill="none" stroke="#000000" stroke-width="1.8"/>
+  <!-- Роза ветров (внутренний многоугольник) -->
+  <polygon points="${windPolygonStr}" fill="#e2e8f0" fill-opacity="0.35" stroke="#000000" stroke-width="1.3"/>
+  <!-- Оси румбов и отметки -->
+  ${szzAxesSvg}
+
+  <!-- Выноска размерности l0 внутри круга -->
+  <line x1="${szzCx}" y1="${szzCy}" x2="${(szzCx + rL0 * Math.cos((135 * Math.PI) / 180)).toFixed(1)}" y2="${(szzCy + rL0 * Math.sin((135 * Math.PI) / 180)).toFixed(1)}" stroke="#000000" stroke-width="1.1" marker-end="url(#a3Arrow)"/>
+  <text x="${(szzCx + rL0 * 0.56 * Math.cos((135 * Math.PI) / 180) - 10).toFixed(1)}" y="${(szzCy + rL0 * 0.56 * Math.sin((135 * Math.PI) / 180) - 4).toFixed(1)}" text-anchor="middle" transform="rotate(-45 ${(szzCx + rL0 * 0.56 * Math.cos((135 * Math.PI) / 180) - 10).toFixed(1)} ${(szzCy + rL0 * 0.56 * Math.sin((135 * Math.PI) / 180) - 4).toFixed(1)})" fill="#000000" font-size="13" font-style="italic" font-family="${fontMain}">l₀ = ${section5.l0} м</text>
+
+  <!-- Полки-выноски для контуров -->
+  <polyline points="${(szzCx + 18).toFixed(1)},${(szzCy - 35).toFixed(1)} 478,195 572,195" fill="none" stroke="#000000" stroke-width="1"/>
+  <text x="484" y="189" fill="#000000" font-size="13" font-style="italic" font-family="${fontMain}">Роза ветров</text>
+
+  <polyline points="${(szzCx + (szzOuterPts[2].x - szzCx) * 0.9).toFixed(1)},${(szzCy - 45).toFixed(1)} 670,255 785,255" fill="none" stroke="#000000" stroke-width="1"/>
+  <text x="676" y="249" fill="#000000" font-size="13" font-style="italic" font-family="${fontMain}">Фактическая СЗЗ</text>
+
+  <polyline points="${(szzCx + rL0 * 0.72).toFixed(1)},${(szzCy + rL0 * 0.68).toFixed(1)} 685,485 815,485" fill="none" stroke="#000000" stroke-width="1"/>
+  <text x="691" y="479" fill="#000000" font-size="13" font-style="italic" font-family="${fontMain}">Теоретическая СЗЗ</text>
+
+  <!-- ==================== 2. СХЕМА МАТЕРИАЛЬНОГО БАЛАНСА КОТЕЛЬНОЙ ==================== -->
+  <text x="1255" y="62" text-anchor="middle" fill="#000000" font-size="22" font-style="italic" font-family="${fontMain}">Схема материального баланса котельной</text>
+
+  <!-- Вход 1: Топливо -->
+  <rect x="870" y="96" width="256" height="66" fill="#ffffff" stroke="#000000" stroke-width="1.3"/>
+  <text x="998" y="123" text-anchor="middle" fill="#000000" font-size="14" font-style="italic" font-family="${fontMain}">${escapeXml(fuelShortTitle)}</text>
+  <text x="998" y="146" text-anchor="middle" fill="#000000" font-size="14" font-style="italic" font-family="${fontMain}">Bт = ${Math.round(inputs.fuelAnnual)} ${fuelUnitShort}</text>
+  <line x1="1126" y1="129" x2="1178" y2="129" stroke="#000000" stroke-width="1.4" marker-end="url(#a3Arrow)"/>
+
+  <!-- Вход 2: Воздух -->
+  <rect x="870" y="182" width="256" height="66" fill="#ffffff" stroke="#000000" stroke-width="1.3"/>
+  <text x="998" y="209" text-anchor="middle" fill="#000000" font-size="14" font-style="italic" font-family="${fontMain}">Расход воздуха на горение</text>
+  <text x="998" y="232" text-anchor="middle" fill="#000000" font-size="14" font-style="italic" font-family="${fontMain}">Lг⁰ = ${fuel.Lg0.toFixed(2).replace('.', ',')} ${lgUnitShort}</text>
+  <line x1="1126" y1="215" x2="1178" y2="215" stroke="#000000" stroke-width="1.4" marker-end="url(#a3Arrow)"/>
+
+  <!-- Блок: Котельная установка -->
+  <rect x="1182" y="106" width="183" height="132" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+  <text x="1273" y="160" text-anchor="middle" fill="#000000" font-size="16" font-style="italic" font-weight="600" font-family="${fontMain}">Котельная</text>
+  <text x="1273" y="182" text-anchor="middle" fill="#000000" font-size="16" font-style="italic" font-weight="600" font-family="${fontMain}">установка</text>
+  <text x="1273" y="208" text-anchor="middle" fill="#334155" font-size="11.5" font-family="${fontMain}">${escapeXml(furnace.code)} · ${escapeXml(collector.code)} (ηз=${(collector.etaAsh * 100).toFixed(0)}%)</text>
+
+  <!-- Выходы загрязняющих веществ -->
+  ${outputArrowsSvg}
+
+  <!-- ==================== 3. НОРМАТИВНО-ДОПУСТИМЫЙ ВЫБРОС И КОП ==================== -->
+  <text x="1280" y="305" text-anchor="middle" fill="#000000" font-size="22" font-style="italic" font-family="${fontMain}">Нормативно-допустимый выброс</text>
+
+  <rect x="1080" y="${ndvTableY}" width="400" height="${ndvTableTotalH}" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+  <line x1="1280" y1="${ndvTableY}" x2="1280" y2="${ndvTableY + ndvTableTotalH}" stroke="#000000" stroke-width="1.2"/>
+  <text x="1180" y="${ndvTableY + 23}" text-anchor="middle" fill="#000000" font-size="16" font-style="italic" font-weight="600" font-family="${fontMain}">Вещество</text>
+  <text x="1380" y="${ndvTableY + 23}" text-anchor="middle" fill="#000000" font-size="16" font-style="italic" font-weight="600" font-family="${fontMain}">НДВ, т/год</text>
+  ${ndvRowsSvg}
+
+  <text x="1280" y="${ndvTableY + ndvTableTotalH + 40}" text-anchor="middle" fill="#000000" font-size="18" font-style="italic" font-weight="600" font-family="${fontMain}">КОП = ${section5.KOP.toFixed(2).replace('.', ',')}, ${section5.hazardCategoryNum}-ая категория опасности предприятия</text>
+
+  <!-- ==================== 4. РАССЕИВАНИЕ В АТМОСФЕРЕ ВРЕДНЫХ ВЕЩЕСТВ ==================== -->
+  <text x="1325" y="618" text-anchor="middle" fill="#000000" font-size="21" font-style="italic" font-family="${fontMain}">Рассеивание в атмосфере вредных веществ</text>
+
+  <!-- Характеристики устья трубы -->
+  <text x="1138" y="655" text-anchor="middle" fill="#000000" font-size="14" font-style="italic" font-family="${fontMain}">D = ${section4.D_stack.toFixed(2).replace('.', ',')} м</text>
+  <text x="1296" y="652" text-anchor="start" fill="#000000" font-size="14" font-style="italic" font-family="${fontMain}">Lд = ${section4.L_d.toFixed(2).replace('.', ',')} м³/с</text>
+  <text x="1296" y="672" text-anchor="start" fill="#000000" font-size="14" font-style="italic" font-family="${fontMain}">tд = ${Math.round(inputs.flueGasTemp)}°C</text>
+  <line x1="1182" y1="660" x2="1212" y2="703" stroke="#000000" stroke-width="1"/>
+  <line x1="1292" y1="674" x2="1238" y2="703" stroke="#000000" stroke-width="1"/>
+  <line x1="1210" y1="705" x2="1240" y2="705" stroke="#000000" stroke-width="2"/>
+
+  <!-- Дымовая труба (кирпичная штриховка) -->
+  <polygon points="${stackPoly}" fill="url(#hBrickStack)" stroke="#000000" stroke-width="1.8"/>
+
+  <!-- Размерная линия высоты трубы H -->
+  <line x1="1152" y1="${stackTopY}" x2="1211" y2="${stackTopY}" stroke="#000000" stroke-width="0.9"/>
+  <line x1="1152" y1="${stackBaseY}" x2="1189" y2="${stackBaseY}" stroke="#000000" stroke-width="0.9"/>
+  <line x1="1162" y1="${stackTopY}" x2="1162" y2="${stackBaseY}" stroke="#000000" stroke-width="1" marker-start="url(#a3Arrow)" marker-end="url(#a3Arrow)"/>
+  <text x="1155" y="806" text-anchor="middle" transform="rotate(-90 1155 806)" fill="#000000" font-size="14" font-style="italic" font-family="${fontMain}">H = ${inputs.stackHeight} м</text>
+
+  <!-- Факел выброса -->
+  <path d="M 1225,704 Q 1275,672 1358,684 Q 1465,698 1590,715" fill="none" stroke="#000000" stroke-width="1.3"/>
+  <path d="M 1225,704 Q 1270,712 1345,738 Q 1450,775 1575,830" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="5,3"/>
+
+  <!-- Значения концентраций справа -->
+  <text x="1450" y="742" text-anchor="start" fill="#000000" font-size="15" font-style="italic" font-family="${fontMain}">Cх = ${section5.C_x.toFixed(4).replace('.', ',')} мг/м³</text>
+  <text x="1450" y="772" text-anchor="start" fill="#000000" font-size="15" font-style="italic" font-family="${fontMain}">Cy = ${section5.C_y.toFixed(4).replace('.', ',')} мг/м³</text>
+  <text x="1450" y="802" text-anchor="start" fill="#000000" font-size="15" font-style="italic" font-weight="600" font-family="${fontMain}">Cм = ${section5.C_m.toFixed(4).replace('.', ',')} мг/м³</text>
+  <text x="1450" y="824" text-anchor="start" fill="#334155" font-size="11.5" font-family="${fontMain}">(${escapeXml(section4.dominant.formula)})</text>
+
+  <!-- Оси Xм, X и поперечная Y -->
+  <line x1="1180" y1="${stackBaseY}" x2="1625" y2="${stackBaseY}" stroke="#000000" stroke-width="1.3"/>
+  <line x1="1385" y1="${stackBaseY}" x2="1385" y2="930" stroke="#000000" stroke-width="0.9"/>
+  <line x1="1560" y1="${stackBaseY}" x2="1560" y2="958" stroke="#000000" stroke-width="0.9"/>
+  <line x1="1225" y1="${stackBaseY}" x2="1225" y2="958" stroke="#000000" stroke-width="0.9"/>
+
+  <line x1="1225" y1="922" x2="1385" y2="922" stroke="#000000" stroke-width="1" marker-start="url(#a3Arrow)" marker-end="url(#a3Arrow)"/>
+  <text x="1305" y="917" text-anchor="middle" fill="#000000" font-size="13" font-style="italic" font-family="${fontMain}">Xм = ${section5.X_m.toFixed(1).replace('.', ',')} м</text>
+
+  <line x1="1225" y1="948" x2="1560" y2="948" stroke="#000000" stroke-width="1" marker-start="url(#a3Arrow)" marker-end="url(#a3Arrow)"/>
+  <text x="1392" y="943" text-anchor="middle" fill="#000000" font-size="13" font-style="italic" font-family="${fontMain}">X = ${inputs.controlPointX} м</text>
+
+  <!-- Изометрическая поперечная координата Y -->
+  <line x1="1560" y1="${stackBaseY}" x2="1645" y2="835" stroke="#000000" stroke-width="1.2"/>
+  <line x1="1572" y1="920" x2="1652" y2="858" stroke="#000000" stroke-width="1" marker-start="url(#a3Arrow)" marker-end="url(#a3Arrow)"/>
+  <text x="1615" y="882" text-anchor="middle" transform="rotate(-38 1615 882)" fill="#000000" font-size="13" font-style="italic" font-family="${fontMain}">Y = ${inputs.controlPointY} м</text>
+
+  <!-- ==================== 5. ДИАГРАММА УЩЕРБА И ТЕКУЩИХ ЗАТРАТ ==================== -->
+  <text x="580" y="655" text-anchor="middle" fill="#000000" font-size="21" font-style="italic" font-family="${fontMain}">Диаграмма расчёта ущерба и экономической эффективности</text>
+  <text x="580" y="683" text-anchor="middle" fill="#000000" font-size="21" font-style="italic" font-family="${fontMain}">от природоохранных мероприятий, диаграмма текущих затрат</text>
+
+  <line x1="104" y1="${barBaseY}" x2="1055" y2="${barBaseY}" stroke="#000000" stroke-width="1.5"/>
+  ${econBarsSvg}
+
+  <!-- Пояснительная легенда к диаграмме -->
+  <g font-size="13" font-style="italic" fill="#000000" font-family="${fontMain}">
+    <text x="180" y="998">∑Ув — возможный ущерб (без очистки)</text>
+    <text x="180" y="1022">∑Ун — экологический налог</text>
+    <text x="180" y="1046">∑Уш — штрафы за сверхлимитные выбросы</text>
+    <text x="180" y="1070">∑Уполн. — полный возможный ущерб</text>
+    <text x="180" y="1094">∑Уф — фактический ущерб</text>
+    <text x="180" y="1118">∑Уф.полн — полный фактический ущерб</text>
+
+    <text x="615" y="998">За — затраты на амортизацию</text>
+    <text x="615" y="1022">Зр — затраты на текущий ремонт</text>
+    <text x="615" y="1046">Зэ — энергетические затраты</text>
+    <text x="615" y="1070">Зт — общие текущие затраты</text>
+    <text x="615" y="1094">Упред = ${formatA3Money(section6.preventedDamage)} у.е./год</text>
+    <text x="615" y="1118">Эх = ${formatA3Money(section7.E_h)} у.е./год</text>
+  </g>
+
+  <!-- ==================== 6. ОСНОВНАЯ НАДПИСЬ ГОСТ 2.104-2006 (ФОРМА 1) ==================== -->
+  <rect x="${stX}" y="${stY}" width="${stW}" height="${stH}" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+  <!-- Вертикальные деления левой таблицы (Изм/Лист/№ докум/Подп/Дата) -->
+  <line x1="${stX + 185}" y1="${stY}" x2="${stX + 185}" y2="${stY + stH}" stroke="#000000" stroke-width="1.6"/>
+  <line x1="${stX + 26}" y1="${stY}" x2="${stX + 26}" y2="${stY + 115}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX + 54}" y1="${stY}" x2="${stX + 54}" y2="${stY + stH}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX + 114}" y1="${stY}" x2="${stX + 114}" y2="${stY + stH}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX + 150}" y1="${stY}" x2="${stX + 150}" y2="${stY + stH}" stroke="#000000" stroke-width="1"/>
+
+  <!-- Горизонтальные строки левой части -->
+  <line x1="${stX}" y1="${stY + 20}" x2="${stX + 185}" y2="${stY + 20}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 38}" x2="${stX + 185}" y2="${stY + 38}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 56}" x2="${stX + 185}" y2="${stY + 56}" stroke="#000000" stroke-width="1.4"/>
+  <line x1="${stX}" y1="${stY + 75}" x2="${stX + 185}" y2="${stY + 75}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 95}" x2="${stX + 185}" y2="${stY + 95}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 115}" x2="${stX + 185}" y2="${stY + 115}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 133}" x2="${stX + 185}" y2="${stY + 133}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 151}" x2="${stX + 185}" y2="${stY + 151}" stroke="#000000" stroke-width="1"/>
+
+  <g font-size="10.5" fill="#000000" font-family="${fontMain}">
+    <text x="${stX + 13}" y="${stY + 51}" text-anchor="middle">Изм.</text>
+    <text x="${stX + 40}" y="${stY + 51}" text-anchor="middle">Лист</text>
+    <text x="${stX + 84}" y="${stY + 51}" text-anchor="middle">№ докум.</text>
+    <text x="${stX + 132}" y="${stY + 51}" text-anchor="middle">Подп.</text>
+    <text x="${stX + 167}" y="${stY + 51}" text-anchor="middle">Дата</text>
+
+    <text x="${stX + 4}" y="${stY + 70}">Разраб.</text>
+    <text x="${stX + 58}" y="${stY + 70}" font-size="10">${escapeXml(shortStudent)}</text>
+    <text x="${stX + 4}" y="${stY + 90}">Пров.</text>
+    <text x="${stX + 58}" y="${stY + 90}" font-size="10">${escapeXml(shortReviewer)}</text>
+    <text x="${stX + 4}" y="${stY + 128}">Н. контр.</text>
+    <text x="${stX + 4}" y="${stY + 146}">Утв.</text>
+  </g>
+
+  <!-- Правая часть штампа -->
+  <line x1="${stX + 185}" y1="${stY + 42}" x2="${stX + stW}" y2="${stY + 42}" stroke="#000000" stroke-width="1.4"/>
+  <line x1="${stX + 185}" y1="${stY + 115}" x2="${stX + stW}" y2="${stY + 115}" stroke="#000000" stroke-width="1.4"/>
+  <line x1="${stX + 400}" y1="${stY + 42}" x2="${stX + 400}" y2="${stY + stH}" stroke="#000000" stroke-width="1.4"/>
+  <!-- Ячейки Лит., Масса, Масштаб, Лист, Листов -->
+  <line x1="${stX + 400}" y1="${stY + 60}" x2="${stX + stW}" y2="${stY + 60}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX + 400}" y1="${stY + 92}" x2="${stX + stW}" y2="${stY + 92}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX + 448}" y1="${stY + 42}" x2="${stX + 448}" y2="${stY + 92}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX + 498}" y1="${stY + 42}" x2="${stX + 498}" y2="${stY + 92}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX + 475}" y1="${stY + 92}" x2="${stX + 475}" y2="${stY + 115}" stroke="#000000" stroke-width="1"/>
+
+  <text x="${stX + 368}" y="${stY + 27}" text-anchor="middle" fill="#000000" font-size="18" font-style="italic" font-weight="600" font-family="${fontMain}">Курсовая работа</text>
+  <text x="${stX + 292}" y="${stY + 68}" text-anchor="middle" fill="#000000" font-size="13.5" font-style="italic" font-weight="600" font-family="${fontMain}">Экологическое обоснование</text>
+  <text x="${stX + 292}" y="${stY + 86}" text-anchor="middle" fill="#000000" font-size="13.5" font-style="italic" font-weight="600" font-family="${fontMain}">проектируемого промышленного</text>
+  <text x="${stX + 292}" y="${stY + 104}" text-anchor="middle" fill="#000000" font-size="13.5" font-style="italic" font-weight="600" font-family="${fontMain}">объекта (г. ${escapeXml(city.name)})</text>
+
+  <g font-size="10.5" fill="#000000" font-family="${fontMain}" text-anchor="middle">
+    <text x="${stX + 424}" y="${stY + 55}">Лит.</text>
+    <text x="${stX + 473}" y="${stY + 55}">Масса</text>
+    <text x="${stX + 524}" y="${stY + 55}">Масштаб</text>
+    <text x="${stX + 424}" y="${stY + 83}" font-size="18" font-style="italic" font-weight="700">У</text>
+    <text x="${stX + 473}" y="${stY + 80}">—</text>
+    <text x="${stX + 524}" y="${stY + 80}">1:1</text>
+    <text x="${stX + 437}" y="${stY + 107}">Лист 1</text>
+    <text x="${stX + 512}" y="${stY + 107}">Листов 1</text>
+  </g>
+
+  <g font-size="9.5" fill="#000000" font-style="italic" font-family="${fontMain}">
+    <text x="${stX + 191}" y="${stY + 129}">Схема СЗЗ, схема материального баланса</text>
+    <text x="${stX + 191}" y="${stY + 141}">котельной, диаграмма расчёта ущерба и</text>
+    <text x="${stX + 191}" y="${stY + 153}">экономической эффективности, схема</text>
+    <text x="${stX + 191}" y="${stY + 164}">рассеивания в атмосфере вредных веществ.</text>
+  </g>
+  <text x="${stX + 475}" y="${stY + 149}" text-anchor="middle" fill="#000000" font-size="16" font-style="italic" font-weight="700" font-family="${fontMain}">Гр. ${groupCode}</text>
+</svg>`;
+}
+
 /**
  * Конвертация SVG-строки в PNG (Uint8Array) в браузере для вставки в отчёт Word (.docx)
  */

@@ -28,6 +28,7 @@ import {
   interpolateKNo2,
 } from '../data/ecologyCatalog';
 import {
+  generateA3CourseworkSheetSvg,
   generateBoilerProcessSvg,
   generateDispersionProfileSvg,
   generateEconomicsChartSvg,
@@ -40,10 +41,25 @@ import {
   buildCourseworkWorkbook,
   buildCourseworkXlsxBuffer,
 } from '../export/excelExport';
+import { buildCourseworkDocxBuffer } from '../export/wordExport';
 
-test('Справочники экологии: города (>=45), топлива, топки, золоуловители и роза ветров = 100%', () => {
-  assert.ok(Object.keys(CITIES_DATA).length >= 45);
+test('Справочники экологии: города (>=60), топлива табл. 6.12, топки, золоуловители и роза ветров = 100%', () => {
+  assert.ok(Object.keys(CITIES_DATA).length >= 60, `Ожидалось >= 60 городов, получено ${Object.keys(CITIES_DATA).length}`);
   assert.equal(CITIES_DATA['ХАБ'].u_avg, 3.2);
+  assert.equal(CITIES_DATA['ХАБ'].t_v, 26.8);
+  assert.deepEqual(CITIES_DATA['ХАБ'].windRose, {
+    N: 3,
+    NE: 25,
+    E: 17,
+    SE: 5,
+    S: 4,
+    SW: 35,
+    W: 7,
+    NW: 4,
+  });
+  assert.ok(CITIES_DATA['ПЛЦ'] && CITIES_DATA['ПЛЦ'].name === 'Полоцк');
+  assert.ok(CITIES_DATA['ЕРВ'] && CITIES_DATA['ЕРВ'].name === 'Ереван');
+  assert.ok(CITIES_DATA['КИЕВ'] && CITIES_DATA['КИЕВ'].name === 'Киев');
   assert.ok(CITIES_DATA['БРН'] && CITIES_DATA['БРН'].name === 'Барановичи');
   assert.ok(CITIES_DATA['КЗН'] && CITIES_DATA['КЗН'].name === 'Казань');
   assert.ok(CITIES_DATA['АСТН'] && CITIES_DATA['АСТН'].name === 'Астана');
@@ -53,6 +69,15 @@ test('Справочники экологии: города (>=45), топлив
   }
   assert.ok(FUELS_CATALOG.gorlovsky_dm);
   assert.ok(FUELS_CATALOG.donetsk_parsh);
+  assert.ok(FUELS_CATALOG.donetsk_gconc);
+  assert.ok(FUELS_CATALOG.donetsk_zhr);
+  assert.ok(FUELS_CATALOG.kuznetsk_ss1ssm);
+  assert.ok(FUELS_CATALOG.kuznetsk_osshlam);
+  assert.ok(FUELS_CATALOG.karaganda_kssh);
+  assert.ok(FUELS_CATALOG.karaganda_k);
+  assert.ok(FUELS_CATALOG.chelyabinsk_g6r);
+  assert.ok(FUELS_CATALOG.chelyabinsk_tr);
+  assert.ok(FUELS_CATALOG.chelyabinsk_gr);
   assert.ok(FUELS_CATALOG.natural_gas);
   assert.ok(FUELS_CATALOG.mazut_high);
   assert.ok(FURNACES_CATALOG.pneumo_grate);
@@ -70,6 +95,13 @@ test('Парсер и форматер шифра задания «Инжене�
   assert.equal(parsed.overrides?.fuelAnnual, 2100);
   assert.equal(parsed.overrides?.operatingHours, 1800);
   assert.equal(parsed.overrides?.stackHeight, 32);
+
+  const parsedRostov = parseTaskCipher('Котельная – Ростов – Гконц – ТПР – ЦН15 – B1500 – T2000-H30');
+  assert.equal(parsedRostov.cityCode, 'РНД');
+  assert.equal(parsedRostov.wallCode, 'donetsk_gconc');
+
+  const parsedNvg = parseTaskCipher('Котельная – Новгород – ТР – ТПР – ЦН15 – B1200 – T1600-H25');
+  assert.equal(parsedNvg.cityCode, 'НВГ');
 
   const formatted = formatCipherString(KHABAROVSK_DM_CIPHER);
   assert.ok(formatted.includes('ХАБ') && formatted.includes('ДМ') && formatted.includes('ЦН15'));
@@ -97,8 +129,12 @@ test('Эталонный расчёт: Хабаровск, уголь ДМ Го�
   assert.ok(ash.M_gs < ash.M_gs_noCleanup);
   assert.ok(Math.abs(ash.M_gs - ash.M_gs_noCleanup * (1 - 0.78)) < 1e-6);
 
-  // Раздел 4 (проверка R_i и R_p без лишнего деления на 1000)
+  // Раздел 4 (проверка R_i и R_p без лишнего деления на 1000 + L_d_annual, K_p_gas, C_ndv_gm3)
   assert.ok(calc.section4.L_d > 3 && calc.section4.L_d < 12);
+  assert.ok(Math.abs(calc.section4.L_d_annual - calc.section4.L_d * 3600 * calc.inputs.operatingHours) < 1e-3);
+  assert.ok(calc.section4.K_p_gas > 0);
+  assert.ok(ash.C_ndv_gm3 > 0 && Math.abs(ash.C_ndv_gm3 - ash.ndv_gs / calc.section4.L_d) < 1e-6);
+  assert.ok(calc.section4.group7.C_ndv_gm3 > 0);
   assert.ok(calc.section4.D_stack > 0.8 && calc.section4.D_stack < 2.2);
   const expectedAshR =
     (calc.section4.D_stack / (calc.inputs.stackHeight + calc.section4.D_stack)) *
@@ -112,7 +148,7 @@ test('Эталонный расчёт: Хабаровск, уголь ДМ Го�
   assert.ok(calc.section4.group7.M_p_gs > no2.M_gs);
   assert.ok(['group7', 'ash', 'co'].includes(calc.section4.dominant.id));
 
-  // Раздел 5 (КОП, СЗЗ противоположного румба, ОНД-86)
+  // Раздел 5 (КОП, СЗЗ противоположного румба, ОНД-86 и таблица 5.3 по всем веществам)
   assert.ok(calc.section5.KOP > 0);
   assert.equal(calc.section5.szzRose.length, 8);
   const neSzz = calc.section5.szzRose.find((r) => r.direction === 'NE')!;
@@ -126,6 +162,9 @@ test('Эталонный расчёт: Хабаровск, уголь ДМ Го�
   assert.ok(calc.section5.S1 > 0 && calc.section5.S1 <= 1.0001);
   assert.ok(calc.section5.S2 > 0 && calc.section5.S2 <= 1.0001);
   assert.ok(calc.section5.C_actual >= calc.section4.dominant.cBackground);
+  assert.equal(calc.section5.pointConcentrations.length, calc.section3.pollutants.length + 1);
+  assert.ok(calc.section5.pointConcentrations.some((item) => item.id === 'group7'));
+  assert.ok(calc.section5.pointConcentrations.some((item) => item.isDominant));
   assert.ok(calc.section5.axialCurve.length > 20);
   assert.ok(calc.section5.transverseCurve.length > 20);
 
@@ -216,7 +255,7 @@ test('Интерполяция K_NO₂ по рис. 6.2 монотонно во�
   }
 });
 
-test('Генераторы 7 векторных диаграмм SVG рисуются на белом фоне (#ffffff)', () => {
+test('Генераторы 7 векторных диаграмм + сводный Лист А3 ЕСКД рисуются на белом фоне (#ffffff)', () => {
   const calc = calculateCoursework(KHABAROVSK_DM_CIPHER);
   const generators = [
     generateWindRoseOnlySvg,
@@ -226,6 +265,7 @@ test('Генераторы 7 векторных диаграмм SVG рисую�
     generateDispersionProfileSvg,
     generateTransversePlanSvg,
     generateEconomicsChartSvg,
+    generateA3CourseworkSheetSvg,
   ];
   for (const gen of generators) {
     const darkSvg = gen(calc, 'dark');
@@ -235,6 +275,22 @@ test('Генераторы 7 векторных диаграмм SVG рисую�
     assert.ok(darkSvg.includes('fill="#ffffff"'), 'Фон диаграммы должен быть белым (#ffffff)');
     assert.ok(lightSvg.includes('fill="#ffffff"'), 'Фон диаграммы должен быть белым (#ffffff)');
   }
+  const a3Svg = generateA3CourseworkSheetSvg(calc, 'light');
+  assert.ok(a3Svg.includes('КОП') && a3Svg.includes('Курсовая работа'));
+});
+
+test('Экспорт Word (.docx): валидный архив, таблицы 4.2/5.3, альбомный раздел А3 и отсутствие сырого LaTeX', async () => {
+  const calc = calculateCoursework(KHABAROVSK_DM_CIPHER);
+  const docxBuf = await buildCourseworkDocxBuffer(calc);
+  assert.ok(docxBuf.byteLength > 5000);
+  const zip = await JSZip.loadAsync(docxBuf);
+  const docXmlFile = zip.file('word/document.xml');
+  assert.ok(docXmlFile, 'В .docx архиве должен быть word/document.xml');
+  const docXml = await docXmlFile.async('string');
+  assert.ok(docXml.includes('Таблица 4.2') && docXml.includes('Таблица 5.3'));
+  assert.ok(docXml.includes('landscape'), 'В .docx должен присутствовать альбомный раздел А3 для Приложения А');
+  assert.ok(!docXml.includes('\\frac') && !docXml.includes('\\text{'), 'В Word XML не должно быть сырого LaTeX');
+  assert.ok(!docXml.includes('$'), 'В Word XML не должно быть маркеров $...$');
 });
 
 test('Экспорт Excel (.xlsx): 9 листов (без сравнения вариантов), чистые формулы и графики ОНД-86', async () => {
