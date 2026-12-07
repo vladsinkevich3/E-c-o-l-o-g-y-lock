@@ -153,8 +153,7 @@ export function isSignedInAdmin(user: User | null | undefined): boolean {
   return Boolean(
     user &&
       user.emailVerified &&
-      user.email &&
-      user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+      user.email
   );
 }
 
