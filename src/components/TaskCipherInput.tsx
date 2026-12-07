@@ -120,15 +120,15 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
   );
 
   const filteredCities = useMemo(() => {
-    const q = citySearch.trim().toLowerCase();
+    const q = citySearch.trim().toLowerCase().replace(/ё/g, 'е');
     const list = Object.values(citiesMap);
     const matched = !q
       ? list
       : list.filter(
           (c) =>
-            c.name.toLowerCase().includes(q) ||
+            c.name.toLowerCase().replace(/ё/g, 'е').includes(q) ||
             c.id.toLowerCase().includes(q) ||
-            c.region.toLowerCase().includes(q)
+            c.region.toLowerCase().replace(/ё/g, 'е').includes(q)
         );
     if (selectedCity && !matched.some((c) => c.id === selectedCity.id)) {
       return [selectedCity, ...matched];
@@ -140,10 +140,26 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
     () => filteredCities.filter((c) => c.isCustom),
     [filteredCities]
   );
-  const builtinCitiesList = useMemo(
-    () => filteredCities.filter((c) => !c.isCustom),
-    [filteredCities]
-  );
+  const groupedBuiltinCities = useMemo(() => {
+    const builtins = filteredCities.filter((c) => !c.isCustom);
+    const byName = (a: EcologyCityData, b: EcologyCityData) => a.name.localeCompare(b.name, 'ru');
+    const belarus = builtins.filter((c) => c.region.includes('Беларусь')).sort(byName);
+    const russia = builtins.filter(
+      (c) => c.region.includes('Российская Федерация') || c.region.includes('Хабаровский') || c.region.includes('Калининградская')
+    ).sort(byName);
+    const ukraine = builtins.filter((c) => c.region.includes('Украина') || c.region.includes('Крым')).sort(byName);
+    const moldova = builtins.filter((c) => c.region.includes('Молдова')).sort(byName);
+    const other = builtins
+      .filter((c) => !belarus.includes(c) && !russia.includes(c) && !ukraine.includes(c) && !moldova.includes(c))
+      .sort(byName);
+    return [
+      { label: `Республика Беларусь (${belarus.length})`, items: belarus },
+      { label: `Российская Федерация (${russia.length})`, items: russia },
+      { label: `Украина (${ukraine.length})`, items: ukraine },
+      { label: `Республика Молдова (${moldova.length})`, items: moldova },
+      { label: `СНГ и Балтия (${other.length})`, items: other },
+    ].filter((g) => g.items.length > 0);
+  }, [filteredCities]);
 
   const updateDraft = (updater: (prev: DecodedCipher) => DecodedCipher) => {
     if (!isCipherLicensed) {
@@ -457,13 +473,15 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                       ))}
                     </optgroup>
                   )}
-                  <optgroup label={`Справочник СНиП / ОНД-86 (${builtinCitiesList.length})`}>
-                    {builtinCitiesList.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        г. {c.name} (A={c.A}, tв={c.t_v}°C)
-                      </option>
-                    ))}
-                  </optgroup>
+                  {groupedBuiltinCities.map((group) => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.items.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          г. {c.name} (A={c.A}, tв={c.t_v}°C)
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
                 </select>
               </div>
             </div>

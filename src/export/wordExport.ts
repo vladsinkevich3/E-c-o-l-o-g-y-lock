@@ -212,6 +212,36 @@ function pFormula(
   return res;
 }
 
+function pLegend(items: string[], heading = 'где:'): Paragraph[] {
+  const out: Paragraph[] = [
+    pText(heading, {
+      sizePt: 12,
+      indentFirstLineTwips: 0,
+      spaceBeforeTwips: 20,
+      spaceAfterTwips: 20,
+      lineTwips: 280,
+    }),
+  ];
+  for (const item of items) {
+    out.push(
+      new Paragraph({
+        alignment: AlignmentType.JUSTIFIED,
+        indent: { left: 360, hanging: 180 },
+        spacing: { before: 10, after: 20, line: 280 },
+        children: [
+          new TextRun({
+            text: `• ${item}`,
+            font: FONT_FAMILY,
+            size: 23, // 11.5 pt
+            color: '000000',
+          }),
+        ],
+      })
+    );
+  }
+  return out;
+}
+
 function pTableCaption(caption: string): Paragraph {
   return new Paragraph({
     alignment: AlignmentType.LEFT,
@@ -350,43 +380,50 @@ export async function buildCourseworkWordDocument(
     generateWindRoseOnlySvg(calc, 'light'),
     `Рисунок 1.1 — Роза ветров по 8 румбам для г. ${city.name}`,
     680,
-    430
+    440,
+    460
   );
   const boilerDrawing = await makeDrawingBlocks(
     generateBoilerProcessSvg(calc, 'light'),
     'Рисунок 2.1 — Принципиальная технологическая схема котельной и газоочистки',
-    680,
-    290
+    720,
+    320,
+    470
   );
   const kNo2Drawing = await makeDrawingBlocks(
     generateKNo2ChartSvg(calc, 'light'),
     'Рисунок 3.1 — Определение удельного выброса K_NO2 по рис. 6.2 Хрусталёва',
     680,
-    340
+    360,
+    470
   );
   const roseSzzDrawing = await makeDrawingBlocks(
     generateWindRoseSzzSvg(calc, 'light'),
     'Рисунок 5.1 — Расчетная санитарно-защитная зона (СЗЗ) по направлениям переноса факела',
-    680,
-    440
+    720,
+    460,
+    470
   );
   const axialDrawing = await makeDrawingBlocks(
     generateDispersionProfileSvg(calc, 'light'),
     'Рисунок 5.2 — Осевой профиль приземной концентрации Cx(x) по ОНД-86',
     680,
-    330
+    360,
+    470
   );
   const transDrawing = await makeDrawingBlocks(
     generateTransversePlanSvg(calc, 'light'),
     'Рисунок 5.3 — Ситуационный план источника и поперечный профиль Cy(y)',
-    680,
-    330
+    700,
+    340,
+    470
   );
   const econDrawing = await makeDrawingBlocks(
     generateEconomicsChartSvg(calc, 'light'),
     'Рисунок 7.1 — Эколого-экономические показатели принятого проекта (ущерб, затраты и эффект Эх)',
     680,
-    340
+    340,
+    470
   );
   const a3SheetDrawing = await makeDrawingBlocks(
     generateA3CourseworkSheetSvg(calc, 'light'),
@@ -635,30 +672,46 @@ export async function buildCourseworkWordDocument(
     // ==================== РАЗДЕЛ 3 ====================
     pHeading('3 РАСЧЕТ КОЛИЧЕСТВА ВЫБРОСОВ ЗАГРЯЗНЯЮЩИХ ВЕЩЕСТВ В АТМОСФЕРУ ПРИ СЖИГАНИИ ТОПЛИВА', 1),
     pText(
-      `Расчёт массовых (г/с) и валовых (т/год) выбросов загрязняющих веществ выполнен балансовым методом [1, с. 476–480]. По годовому расходу топлива Bт = ${fmtTrim(inputs.fuelAnnual, 2)} ${fuelUnitAnnual} и годовому фонду времени τ = ${fmtTrim(inputs.operatingHours, 0)} ч/год определяются секундный Bс, часовой Bч расходы топлива и расчётная тепловая мощность Qp:`
+      `Расчёт массовых (г/с) и валовых (т/год) выбросов загрязняющих веществ выполнен балансовым методом по методике [1, с. 476–480]. По годовому расходу топлива Bт = ${fmtTrim(inputs.fuelAnnual, 2)} ${fuelUnitAnnual} и годовому числу часов работы котельной τ = ${fmtTrim(inputs.operatingHours, 0)} ч/год определяются секундный Bс, часовой Bч расходы топлива и расчётная тепловая мощность Qp:`
     ),
     ...pFormula(
       `B_с = (B_т · 10^6) / (τ · 3600) = (${fmtTrim(inputs.fuelAnnual, 2)} · 10^6) / (${fmtTrim(inputs.operatingHours, 0)} · 3600) = ${fmtNum(section3.B_sec, 4)} ${fuelUnitSec}`,
-      '(3.1)',
-      `где Bт = ${fmtTrim(inputs.fuelAnnual, 2)} ${fuelUnitAnnual} — годовой расход топлива; τ = ${fmtTrim(inputs.operatingHours, 0)} ч/год — число часов работы котельной в году.`
+      '(3.1)'
     ),
     ...pFormula(
       `B_ч = (B_т · 10^3) / τ = (${fmtTrim(inputs.fuelAnnual, 2)} · 10^3) / ${fmtTrim(inputs.operatingHours, 0)} = ${fmtNum(section3.B_hour, 2)} ${fuelUnitHour}`,
       '(3.2)'
     ),
     ...pFormula(
-      `Q_p = Q_н^р · B_с = ${fmtNum(fuel.Qnp, 2)} · ${fmtNum(section3.B_sec, 2)} = ${fmtNum(section3.Q_p_kW, 1)} кВт = ${fmtNum(section3.Q_p_MW, 3)} МВт`,
-      '(3.3)',
-      `где Qнᵖ = ${fmtNum(fuel.Qnp, 2)} ${fuelUnitHeat} — низшая теплота сгорания рабочей массы топлива [1, с. 478].`
+      `Q_p = Q_н^р · B_с = ${fmtNum(fuel.Qnp, 2)} · ${fmtNum(section3.B_sec, 4)} = ${fmtNum(section3.Q_p_kW, 2)} кВт = ${fmtNum(section3.Q_p_MW, 3)} МВт`,
+      '(3.3)'
     ),
+    ...pLegend([
+      `Bт = ${fmtTrim(inputs.fuelAnnual, 2)} ${fuelUnitAnnual} — годовой расход топлива;`,
+      `τ = ${fmtTrim(inputs.operatingHours, 0)} ч/год — число часов работы котельной в году;`,
+      `Qнᵖ = ${fmtNum(fuel.Qnp, 2)} ${fuelUnitHeat} — низшая теплота сгорания рабочей массы топлива [1, табл. 6.12];`,
+      `Bс = ${fmtNum(section3.B_sec, 4)} ${fuelUnitSec}, Bч = ${fmtNum(section3.B_hour, 2)} ${fuelUnitHour} — расчётные расходы топлива.`,
+    ]),
 
     ...(ashRow
       ? [
           pHeading('3.1 Расчёт выбросов твёрдых частиц (зола)', 2),
+          pText('Секундный массовый выброс твёрдых частиц (летучей золы) с учётом очистки в золоуловителе определяется по формуле [1, с. 477, ф-ла (6.11)]:'),
           ...pFormula(
-            `M_тв = B_с · A^р · f · (1 − η_з) = ${fmtNum(section3.B_sec, 2)} · ${fmtNum(fuel.Ap, 1)} · ${fmtTrim(furnace.f, 4)} · (1 − ${fmtNum(collector.etaAsh, 2)}) = ${fmtNum(ashRow.M_gs, 4)} г/с`,
-            '(3.4)',
-            `где Aᵖ = ${fmtNum(fuel.Ap, 1)}% — зольность топлива; f = ${fmtTrim(furnace.f, 4)} — доля уносимой золы; ηз = ${fmtNum(collector.etaAsh, 2)} — КПД золоуловителя [1, с. 477]. Годовой валовый выброс: M'тв = ${fmtNum(ashRow.M_tpy, 2)} т/год (без очистки ${fmtNum(ashRow.M_tpy_noCleanup, 2)} т/год).`
+            `M_тв = B_с · A^р · f · (1 − η_з) = ${fmtNum(section3.B_sec, 4)} · ${fmtNum(fuel.Ap, 1)} · ${fmtTrim(furnace.f, 4)} · (1 − ${fmtNum(collector.etaAsh, 2)}) = ${fmtNum(ashRow.M_gs, 4)} г/с`,
+            '(3.4)'
+          ),
+          ...pLegend([
+            `Aᵖ = ${fmtNum(fuel.Ap, 1)}% — зольность рабочей массы топлива;`,
+            `f = ${fmtTrim(furnace.f, 4)} — доля твёрдых частиц (золы), уносимых газами из топки [1, табл. 6.13];`,
+            `ηз = ${fmtNum(collector.etaAsh, 2)} (${fmtNum(collector.etaAsh * 100, 1)}%) — степень улавливания золы в аппарате «${collector.name}».`,
+          ]),
+          ...pFormula(
+            `M'_тв = M_тв · τ · 3600 · 10^-6 = ${fmtNum(ashRow.M_gs, 4)} · ${fmtTrim(inputs.operatingHours, 0)} · 3,6 · 10^-3 = ${fmtNum(ashRow.M_tpy, 3)} т/год`,
+            '(3.5)'
+          ),
+          pText(
+            `Без газоочистки (ηз = 0) выброс золы составлял бы Mтв.б/о = ${fmtNum(ashRow.M_gs_noCleanup, 4)} г/с (валовый выброс ${fmtNum(ashRow.M_tpy_noCleanup, 2)} т/год).`
           ),
         ]
       : []),
@@ -666,10 +719,19 @@ export async function buildCourseworkWordDocument(
     ...(so2Row
       ? [
           pHeading('3.2 Расчёт выбросов диоксида серы (SO2)', 2),
+          pText('Количество выбросов диоксида серы SO₂ при сжигании топлива рассчитывается по содержанию серы в рабочей массе [1, с. 477, ф-ла (6.13)]:'),
           ...pFormula(
-            `M_SO2 = 0,02 · B_с · S^р · (1 − η'_SO2) · (1 − η"_SO2) = 0,02 · ${fmtNum(section3.B_sec, 2)} · ${fmtNum(fuel.Sp, 2)} · (1 − ${fmtNum(furnace.etaSO2_furnace, 2)}) · (1 − ${fmtNum(collector.etaSO2_collector, 2)}) = ${fmtNum(so2Row.M_gs, 4)} г/с`,
-            '(3.5)',
-            `где Sᵖ = ${fmtNum(fuel.Sp, 2)}% — содержание серы; η'SO₂ = ${fmtNum(furnace.etaSO2_furnace, 2)} — связывание в топке; η"SO₂ = ${fmtNum(collector.etaSO2_collector, 2)} — улавливание в аппарате [1, с. 477]. Валовый выброс: M'SO₂ = ${fmtNum(so2Row.M_tpy, 2)} т/год.`
+            `M_SO2 = 0,02 · B_с · S^р · (1 − η'_SO2) · (1 − η"_SO2) = 0,02 · ${fmtNum(section3.B_sec, 4)} · ${fmtNum(fuel.Sp, 2)} · (1 − ${fmtNum(furnace.etaSO2_furnace, 2)}) · (1 − ${fmtNum(collector.etaSO2_collector, 2)}) = ${fmtNum(so2Row.M_gs, 4)} г/с`,
+            '(3.6)'
+          ),
+          ...pLegend([
+            `Sᵖ = ${fmtNum(fuel.Sp, 2)}% — содержание серы в рабочей массе топлива;`,
+            `η'SO₂ = ${fmtNum(furnace.etaSO2_furnace, 2)} — доля оксидов серы, связываемых летучей золой в топке [1, табл. 6.14];`,
+            `η"SO₂ = ${fmtNum(collector.etaSO2_collector, 2)} — доля диоксида серы, улавливаемого в газоочистном аппарате.`,
+          ]),
+          ...pFormula(
+            `M'_SO2 = M_SO2 · τ · 3600 · 10^-6 = ${fmtNum(so2Row.M_gs, 4)} · ${fmtTrim(inputs.operatingHours, 0)} · 3,6 · 10^-3 = ${fmtNum(so2Row.M_tpy, 3)} т/год`,
+            '(3.7)'
           ),
         ]
       : []),
@@ -677,37 +739,47 @@ export async function buildCourseworkWordDocument(
     ...(coRow
       ? [
           pHeading('3.3 Расчёт выбросов оксида углерода (CO)', 2),
+          pText('Удельный выход оксида углерода C_CO и массовый выброс CO определяются по потерям теплоты [1, с. 479, ф-лы (6.19)–(6.20)]:'),
           ...pFormula(
             `C_CO = q_3 · R · Q_н^р = ${fmtNum(furnace.q3, 2)} · ${fmtNum(furnace.R, 1)} · ${fmtNum(fuel.Qnp, 2)} = ${fmtNum(section3.C_CO_kgPerT, 3)} кг/т`,
-            '(3.6)',
-            `где q₃ = ${fmtNum(furnace.q3, 2)}% — потери от химической неполноты сгорания; R = ${fmtNum(furnace.R, 1)} — доля CO в продуктах недожога [1, с. 479].`
+            '(3.8)'
           ),
           ...pFormula(
-            `M_CO = 0,001 · B_с · C_CO · (1 − q_4 / 100) = 0,001 · ${fmtNum(section3.B_sec, 2)} · ${fmtNum(section3.C_CO_kgPerT, 3)} · (1 − ${fmtNum(furnace.q4, 1)} / 100) = ${fmtNum(coRow.M_gs, 4)} г/с`,
-            '(3.7)',
-            `где q₄ = ${fmtNum(furnace.q4, 1)}% — потери от механической неполноты сгорания. Валовый выброс: M'CO = ${fmtNum(coRow.M_tpy, 2)} т/год.`
+            `M_CO = 0,001 · B_с · C_CO · (1 − q_4 / 100) = 0,001 · ${fmtNum(section3.B_sec, 4)} · ${fmtNum(section3.C_CO_kgPerT, 3)} · (1 − ${fmtNum(furnace.q4, 1)} / 100) = ${fmtNum(coRow.M_gs, 4)} г/с`,
+            '(3.9)'
           ),
+          ...pLegend([
+            `q₃ = ${fmtNum(furnace.q3, 2)}% — потери теплоты вследствие химической неполноты сгорания;`,
+            `R = ${fmtNum(furnace.R, 1)} — коэффициент, учитывающий долю CO в потерях от химического недожога;`,
+            `q₄ = ${fmtNum(furnace.q4, 1)}% — потери теплоты вследствие механической неполноты сгорания;`,
+            `M'CO = M_CO · τ · 3,6 · 10^-3 = ${fmtNum(coRow.M_tpy, 3)} т/год.`,
+          ]),
         ]
       : []),
 
     ...(no2Row
       ? [
           pHeading('3.4 Расчёт выбросов диоксида азота (NO2)', 2),
+          pText('Выбросы оксидов азота в пересчёте на диоксид азота NO₂ рассчитываются с учётом удельного выделения K_NO₂ [1, с. 480, ф-ла (6.21)]:'),
           ...pFormula(
-            `M_NO2 = 0,001 · B_с · Q_н^р · K_NO2 · (1 − β) = 0,001 · ${fmtNum(section3.B_sec, 2)} · ${fmtNum(fuel.Qnp, 2)} · ${fmtNum(section3.K_NO2, 3)} · (1 − ${fmtNum(furnace.beta, 2)}) = ${fmtNum(no2Row.M_gs, 4)} г/с`,
-            '(3.8)',
-            `где K_NO₂ = ${fmtNum(section3.K_NO2, 3)} кг/ГДж (рис. 6.2, кривая ${fuel.kNo2Curve}) при Qp = ${fmtNum(section3.Q_p_MW, 2)} МВт; β = ${fmtNum(furnace.beta, 2)} — коэффициент снижения выбросов NOx [1, с. 480]. Валовый выброс: M'NO₂ = ${fmtNum(no2Row.M_tpy, 2)} т/год.`
+            `M_NO2 = 0,001 · B_с · Q_н^р · K_NO2 · (1 − β) = 0,001 · ${fmtNum(section3.B_sec, 4)} · ${fmtNum(fuel.Qnp, 2)} · ${fmtNum(section3.K_NO2, 3)} · (1 − ${fmtNum(furnace.beta, 2)}) = ${fmtNum(no2Row.M_gs, 4)} г/с`,
+            '(3.10)'
           ),
+          ...pLegend([
+            `K_NO₂ = ${fmtNum(section3.K_NO2, 3)} кг/ГДж — удельный выброс NO₂ при мощности Qp = ${fmtNum(section3.Q_p_MW, 2)} МВт (рис. 6.2, кривая ${fuel.kNo2Curve});`,
+            `β = ${fmtNum(furnace.beta, 2)} — коэффициент снижения выбросов NOx за счёт режимных мероприятий;`,
+            `M'NO₂ = M_NO₂ · τ · 3,6 · 10^-3 = ${fmtNum(no2Row.M_tpy, 3)} т/год.`,
+          ]),
         ]
       : []),
 
     ...(v2o5Row
       ? [
           pHeading('3.5 Расчёт выбросов пятиокиси ванадия (V2O5)', 2),
+          pText('При сжигании жидкого топлива (мазута) рассчитывается выброс пятиокиси ванадия V₂O₅:'),
           ...pFormula(
-            `M_V2O5 = (B_с · q_V2O5 · (1 − 0,5 · η_з)) / 10^6 = ${fmtNum(v2o5Row.M_gs, 5)} г/с`,
-            '(3.9)',
-            `Годовой валовый выброс пятиокиси ванадия: M'V₂O₅ = ${fmtNum(v2o5Row.M_tpy, 3)} т/год.`
+            `M_V2O5 = B_с · q_{V2O5} · (1 − 0,5 · η_з) · 10^-6 = ${fmtNum(v2o5Row.M_gs, 5)} г/с;   M'_V2O5 = ${fmtNum(v2o5Row.M_tpy, 4)} т/год`,
+            '(3.11)'
           ),
         ]
       : []),
@@ -810,37 +882,109 @@ export async function buildCourseworkWordDocument(
         }),
       ],
     }),
+    pText('Секундный и годовой объёмный расход дымовых газов при температуре уходящих газов tд рассчитывается по формулам [1, с. 482]:'),
     ...pFormula(
-      `L_д = α · L_г^0 · ((273 + t_д) / 293) · B_с · 10^-3 = ${fmtNum(section4.L_d, 3)} м³/с;   L_д.год = 3600 · τ · L_д = ${fmtNum(section4.L_d_annual, 0)} м³/год`,
-      '(4.1)',
-      `где α = ${fmtNum(furnace.alpha, 2)} — коэффициент избытка воздуха; Lг⁰ = ${fmtNum(fuel.Lg0, 2)} ${fuelUnitLg0} — теоретический объём газов; tд = ${fmtTrim(inputs.flueGasTemp, 1)} °C — температура уходящих газов.`
+      fuel.isGas
+        ? `L_д = α · L_г^0 · ((273 + t_д) / 293) · (B_с / 0,72) · 10^-3 = ${fmtNum(section4.L_d, 3)} м³/с`
+        : `L_д = α · L_г^0 · ((273 + t_д) / 293) · B_с · 10^-3 = ${fmtNum(furnace.alpha, 2)} · ${fmtNum(fuel.Lg0, 2)} · ((273 + ${fmtTrim(inputs.flueGasTemp, 1)}) / 293) · ${fmtNum(section3.B_sec, 4)} · 10^-3 = ${fmtNum(section4.L_d, 3)} м³/с`,
+      '(4.1)'
     ),
     ...pFormula(
-      `C_п = C_NO2 + C_SO2 · (ПДК_NO2 / ПДК_SO2) = ${fmtNum(section4.group7.C_p_mgm3, 1)} мг/м³;   M_п = ${fmtNum(section4.group7.M_p_gs, 4)} г/с`,
-      '(4.2)',
-      `Среди продуктов сгорания эффектом суммации обладает группа №7 (NO₂ + SO₂) [1; 2]. Приведённый годовой выброс равен M'п = ${fmtNum(section4.group7.M_p_tpy, 2)} т/год.`
+      `L_{д,год} = 3600 · τ · L_д = 3600 · ${fmtTrim(inputs.operatingHours, 0)} · ${fmtNum(section4.L_d, 3)} = ${fmtNum(section4.L_d_annual, 0)} м³/год`,
+      '(4.2)'
     ),
-
-    pHeading('4.2 Определение доминирующего загрязняющего вещества', 2),
-    ...pFormula(
-      `D = √((4 · L_д) / (π · w_0)) = ${fmtNum(section4.D_stack, 3)} м;   L_пi = (1000 · M_i) / ПДК_мрi;   R_i = (D / (H + D)) · (C_i / ПДК_мрi);   Π_i = L_пi · R_i`,
-      '(4.3)',
-      `где w₀ = ${fmtNum(inputs.gasVelocity, 2)} м/с — скорость газов на выходе из трубы; H = ${fmtTrim(inputs.stackHeight, 1)} м — высота дымовой трубы. Доминирующим загрязняющим веществом по максимуму Πi определена позиция: ${section4.dominant.name} (${section4.dominant.formula}) с Πmax = ${fmtNum(section4.dominant.Pi, 0)} м³/с.`
+    ...pLegend([
+      `α = ${fmtNum(furnace.alpha, 2)} — коэффициент избытка воздуха в топке;`,
+      `Lг⁰ = ${fmtNum(fuel.Lg0, 2)} ${fuelUnitLg0} — теоретический объём дымовых газов при α = 1;`,
+      `tд = ${fmtTrim(inputs.flueGasTemp, 1)} °C — температура уходящих дымовых газов.`,
+    ]),
+    pText('Концентрация каждого загрязняющего вещества в устье дымовой трубы C_i (мг/м³ и г/м³) определяется как отношение массового выброса к объёму газов:'),
+    ...pFormula(`C_i = (1000 · M_i) / L_д, мг/м³`, '(4.3)'),
+    ...section3.pollutants.map((p) =>
+      pText(
+        `• ${p.name} (${p.formula}): C = (1000 · ${fmtNum(p.M_gs, 4)}) / ${fmtNum(section4.L_d, 3)} = ${fmtNum(p.C_mgm3, 2)} мг/м³ (${fmtNum(p.C_gm3, 4)} г/м³).`,
+        { sizePt: 11.5, indentFirstLineTwips: 360, spaceBeforeTwips: 10, spaceAfterTwips: 15, lineTwips: 280 }
+      )
     ),
-
-    pHeading('4.3 Расчет нормативно допустимого выброса (НДВ)', 2),
+    pText(
+      `Среди продуктов сгорания эффектом суммации обладает группа №7 (NO₂ + SO₂) [1, с. 482; 2]. Приведённая концентрация Cп (мг/м³) и приведённый выброс Mп (г/с, т/год) относительно ПДКмр доминирующего диоксида азота:`
+    ),
     ...pFormula(
-      `Δt = t_д − t_в = ${fmtNum(section4.deltaT, 1)} °C;   f = (1000 · w_0^2 · D) / (H^2 · Δt) = ${fmtNum(section4.f_param, 3)};   v_м = 0,65 · ((L_д · Δt) / H)^(1/3) = ${fmtNum(section4.v_m, 3)} м/с`,
+      `C_п = C_NO2 + C_SO2 · (ПДК_{мр,NO2} / ПДК_{мр,SO2}) = ${fmtNum(no2Row?.C_mgm3 ?? 0, 2)} + ${fmtNum(so2Row?.C_mgm3 ?? 0, 2)} · (${fmtTrim(no2Row?.pdkMr ?? 0.2, 3)} / ${fmtTrim(so2Row?.pdkMr ?? 0.5, 3)}) = ${fmtNum(section4.group7.C_p_mgm3, 2)} мг/м³`,
       '(4.4)'
     ),
     ...pFormula(
-      `m = 1 / (0,67 + 0,1 · √f + 0,34 · f^(1/3)) = ${fmtNum(section4.m_coef, 3)};   n = ${fmtNum(section4.n_coef, 3)};   K_р = (H^2 · (L_д · Δt)^(1/3)) / (A · m · n · η_р) = ${fmtNum(section4.K_p_gas, 3)}`,
+      `M_п = (C_п · L_д) / 1000 = (${fmtNum(section4.group7.C_p_mgm3, 2)} · ${fmtNum(section4.L_d, 3)}) / 1000 = ${fmtNum(section4.group7.M_p_gs, 4)} г/с;   M'_п = ${fmtNum(section4.group7.M_p_tpy, 3)} т/год`,
       '(4.5)'
     ),
+
+    pHeading('4.2 Определение доминирующего загрязняющего вещества', 2),
+    pText('Диаметр устья дымовой трубы D, требуемый объём воздуха для разбавления Lпi, безразмерная опасность R_i и комплексный показатель Π_i определяются по формулам [1, с. 483]:'),
     ...pFormula(
-      `НДВ_i = ((ПДК_мрi − C_фi) · H^2 · (L_д · Δt)^(1/3)) / (A · F_i · m · n · η_р);   C_НДВi = НДВ_i / L_д`,
-      '(4.6)',
-      `Сравнительный анализ фактических выбросов и рассчитанных нормативов допустимого выброса приведён в таблице 4.2.`
+      `D = √((4 · L_д) / (π · w_0)) = √((4 · ${fmtNum(section4.L_d, 3)}) / (3,1416 · ${fmtNum(inputs.gasVelocity, 2)})) = ${fmtNum(section4.D_stack, 3)} м`,
+      '(4.6)'
+    ),
+    ...pFormula(
+      `L_{п,i} = (1000 · M_i) / ПДК_{мр,i};   R_i = (D / (H + D)) · (C_i / ПДК_{мр,i});   Π_i = L_{п,i} · R_i`,
+      '(4.7)'
+    ),
+    ...pLegend([
+      `w₀ = ${fmtNum(inputs.gasVelocity, 2)} м/с — скорость выхода дымовых газов из устья трубы;`,
+      `H = ${fmtTrim(inputs.stackHeight, 1)} м — высота дымовой трубы;`,
+      `D / (H + D) = ${fmtNum(section4.D_stack / (inputs.stackHeight + section4.D_stack), 5)} — геометрический симплекс трубы.`,
+    ]),
+    ...section3.pollutants.map((p) =>
+      pText(
+        `• ${p.formula}: Lп = ${fmtNum(p.L_pi, 0)} м³/с, R = ${fmtNum(p.R_i, 3)}, Π = ${fmtNum(p.Pi_i, 0)} м³/с;`,
+        { sizePt: 11.5, indentFirstLineTwips: 360, spaceBeforeTwips: 10, spaceAfterTwips: 15, lineTwips: 280 }
+      )
+    ),
+    pText(
+      `• Гр. суммации №7 (NO₂+SO₂): Lп = ${fmtNum(section4.group7.L_p, 0)} м³/с, R = ${fmtNum(section4.group7.R_p, 3)}, Π = ${fmtNum(section4.group7.Pi_p, 0)} м³/с.`,
+      { sizePt: 11.5, indentFirstLineTwips: 360, spaceBeforeTwips: 10, spaceAfterTwips: 40, lineTwips: 280 }
+    ),
+    pText(
+      `По максимальному значению показателя Πmax = ${fmtNum(section4.dominant.Pi, 0)} м³/с доминирующим фактором загрязнения атмосферного воздуха принята позиция: ${section4.dominant.name} (${section4.dominant.formula}).`
+    ),
+
+    pHeading('4.3 Расчет нормативно допустимого выброса (НДВ)', 2),
+    pText('Параметры рассеивания ОНД-86 Δt, f, vм, безразмерные коэффициенты m и n определяются по зависимостям [2; 1, с. 484]:'),
+    ...pFormula(
+      `Δt = t_д − t_в = ${fmtTrim(inputs.flueGasTemp, 1)} − ${fmtNum(city.t_v, 1)} = ${fmtNum(section4.deltaT, 1)} °C`,
+      '(4.8)'
+    ),
+    ...pFormula(
+      `f = (1000 · w_0^2 · D) / (H^2 · Δt) = (1000 · ${fmtNum(inputs.gasVelocity, 2)}^2 · ${fmtNum(section4.D_stack, 3)}) / (${fmtTrim(inputs.stackHeight, 1)}^2 · ${fmtNum(section4.deltaT, 1)}) = ${fmtNum(section4.f_param, 4)}`,
+      '(4.9)'
+    ),
+    ...pFormula(
+      `v_м = 0,65 · cbrt((L_д · Δt) / H) = 0,65 · cbrt((${fmtNum(section4.L_d, 3)} · ${fmtNum(section4.deltaT, 1)}) / ${fmtTrim(inputs.stackHeight, 1)}) = ${fmtNum(section4.v_m, 3)} м/с`,
+      '(4.10)'
+    ),
+    ...pFormula(
+      section4.f_param < 100
+        ? `m = 1 / (0,67 + 0,1 · √f + 0,34 · cbrt(f)) = 1 / (0,67 + 0,1 · ${fmtNum(Math.sqrt(section4.f_param), 4)} + 0,34 · ${fmtNum(Math.cbrt(section4.f_param), 4)}) = ${fmtNum(section4.m_coef, 3)};   n = ${fmtNum(section4.n_coef, 3)}`
+        : `m = 1,47 / cbrt(f) = ${fmtNum(section4.m_coef, 3)};   n = ${fmtNum(section4.n_coef, 3)}`,
+      '(4.11)'
+    ),
+    ...pLegend([
+      `tв = ${fmtNum(city.t_v, 1)} °C — температура наружного воздуха самого жаркого месяца (г. ${city.name});`,
+      `A = ${fmtTrim(city.A, 0)}, ηр = ${fmtNum(city.eta_p, 2)} — коэффициент стратификации атмосферы и поправка на рельеф местности;`,
+      `n = ${fmtNum(section4.n_coef, 3)} (вычислено по значению vм = ${fmtNum(section4.v_m, 3)} м/с [2, п. 2.4]).`,
+    ]),
+    ...pFormula(
+      `НДВ_i = ((ПДК_{мр,i} − C_{ф,i}) · H^2 · cbrt(L_д · Δt)) / (A · F_i · m · n · η_р);   C_{НДВ,i} = (1000 · НДВ_i) / L_д`,
+      '(4.12)'
+    ),
+    ...section3.pollutants.map((p) =>
+      pText(
+        `• ${p.formula}: НДВ = ${fmtNum(p.ndv_gs, 4)} г/с (${fmtNum(p.ndv_tpy, 2)} т/год), C_НДВ = ${fmtNum(p.C_ndv_gm3, 3)} г/м³; факт M = ${fmtNum(p.M_gs, 4)} г/с (${p.isNdvCompliant ? '≤ НДВ, соблюдается' : '> НДВ, превышение'});`,
+        { sizePt: 11.5, indentFirstLineTwips: 360, spaceBeforeTwips: 10, spaceAfterTwips: 15, lineTwips: 280 }
+      )
+    ),
+    pText(
+      `• Гр. суммации №7 (NO₂+SO₂): НДВ = ${fmtNum(section4.group7.ndv_gs, 4)} г/с (${fmtNum(section4.group7.ndv_tpy, 2)} т/год), факт Mп = ${fmtNum(section4.group7.M_p_gs, 4)} г/с (${section4.group7.isNdvCompliant ? 'соблюдается' : 'превышение'}).`,
+      { sizePt: 11.5, indentFirstLineTwips: 360, spaceBeforeTwips: 10, spaceAfterTwips: 40, lineTwips: 280 }
     ),
     pTableCaption('Таблица 4.2 — Сравнительный анализ фактических выбросов и нормативов допустимого выброса (НДВ)'),
     new Table({
@@ -898,11 +1042,20 @@ export async function buildCourseworkWordDocument(
     // ==================== РАЗДЕЛ 5 ====================
     pHeading('5 АНАЛИЗ ВЛИЯНИЯ ПРОЕКТИРУЕМОГО ОБЪЕКТА НА СОСТОЯНИЕ ОКРУЖАЮЩЕЙ СРЕДЫ', 1),
     pHeading('5.1 Определение коэффициента опасности предприятия (КОП)', 2),
+    pText('Коэффициент опасности предприятия КОП (в долях ПДКсс) вычисляется по годовым валовым выбросам загрязняющих веществ [1, с. 483; 4]:'),
     ...pFormula(
-      `КОП = ∑ (M'_i / ПДК_ссi)^αi = ${kopTerms || '0'} = ${fmtNum(section5.KOP, 1)}`,
-      '(5.1)',
-      `По величине КОП = ${fmtNum(section5.KOP, 1)} предприятию присваивается ${section5.hazardCategory} категория опасности, базовая санитарно-защитная зона l₀ = ${section5.l0} м (таблица 5.1) [1, с. 483; 4].`
+      `КОП = ∑ (M'_i / ПДК_{сс,i})^α_i = ${kopTerms || '0'} = ${fmtNum(section5.KOP, 2)}`,
+      '(5.1)'
     ),
+    ...pLegend([
+      ...section3.pollutants
+        .filter((p) => p.kopTerm > 0)
+        .map(
+          (p) =>
+            `${p.formula}: M' = ${fmtNum(p.M_tpy, 2)} т/год, ПДКсс = ${fmtTrim(p.pdkSs, 3)} мг/м³, α = ${fmtTrim(POLLUTANTS_STANDARDS[p.id].alphaKop, 2)} → вклад (${fmtNum(p.kopTerm, 2)});`
+        ),
+      `Итоговый КОП = ${fmtNum(section5.KOP, 2)} → ${section5.hazardCategory} категория опасности, базовая СЗЗ l₀ = ${section5.l0} м (таблица 5.1).`,
+    ]),
     pTableCaption('Таблица 5.1 — Классификация категорий опасности предприятия и базовая СЗЗ [4]'),
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
@@ -931,7 +1084,7 @@ export async function buildCourseworkWordDocument(
                 makeCell(String(cat), { bold: Boolean(isCur), sizePt: 9.5, widthPct: 24 }),
                 makeCell(String(rng), { bold: Boolean(isCur), sizePt: 9.5, widthPct: 26 }),
                 makeCell(String(l0val), { bold: Boolean(isCur), sizePt: 9.5, widthPct: 24 }),
-                makeCell(isCur ? `Да (${fmtNum(section5.KOP, 1)})` : '—', { bold: Boolean(isCur), sizePt: 9.5, widthPct: 26 }),
+                makeCell(isCur ? `Да (${fmtNum(section5.KOP, 2)})` : '—', { bold: Boolean(isCur), sizePt: 9.5, widthPct: 26 }),
               ],
             })
         ),
@@ -940,7 +1093,21 @@ export async function buildCourseworkWordDocument(
 
     pHeading('5.2 Выбор и расчет санитарно-защитной зоны (СЗЗ)', 2),
     pText(
-      `Поскольку роза ветров показывает направление, откуда дует ветер, перенос факела и граница СЗЗ по каждому румбу рассчитываются по повторяемости противоположного румба [1, с. 484]. Например, для румба СЗЗ ${bestSzzRhomb.label} учитывается ветер со стороны ${bestSzzRhomb.windSourceLabel} (P = ${fmtNum(bestSzzRhomb.P_percent, 1)}%), при этом lр = ${section5.l0} · ${fmtNum(bestSzzRhomb.P_percent, 1)} / 12,5 = ${fmtNum(bestSzzRhomb.l_p, 1)} м.`
+      `Поскольку метеорологическая роза ветров показывает направление, ОТКУДА дует ветер, перенос факела и граница СЗЗ по каждому румбу r рассчитываются по повторяемости противоположного румба [1, с. 484]:`
+    ),
+    ...pFormula(
+      `l_р(r) = l_0 · (P(противоп. r) / P_0);   l_{прин}(r) = max(l_0; l_р(r))`,
+      '(5.2)'
+    ),
+    ...pLegend([
+      `l₀ = ${section5.l0} м — базовая санитарно-защитная зона для ${section5.hazardCategory} категории опасности;`,
+      `P₀ = 12,5% — повторяемость румбов при круговой розе ветров (100% / 8).`,
+    ]),
+    ...section5.szzRose.map((r) =>
+      pText(
+        `• Направление СЗЗ «${r.label}» (ветер с «${r.windSourceLabel}», P = ${fmtNum(r.P_percent, 1)}%): lр = ${section5.l0} · (${fmtNum(r.P_percent, 1)} / 12,5) = ${fmtNum(r.l_p, 1)} м → принято lприн = ${fmtNum(r.l_adopted, 1)} м;`,
+        { sizePt: 11.5, indentFirstLineTwips: 360, spaceBeforeTwips: 10, spaceAfterTwips: 15, lineTwips: 280 }
+      )
     ),
     pTableCaption('Таблица 5.2 — Расчёт размеров санитарно-защитной зоны (СЗЗ) по 8 румбам (противоположное направление переноса)'),
     new Table({
@@ -980,25 +1147,53 @@ export async function buildCourseworkWordDocument(
     ...roseSzzDrawing,
 
     pHeading('5.3 Расчет концентрации доминирующего вредного вещества в заданной точке местности', 2),
-    ...pFormula(
-      `u_м = ${fmtNum(section5.u_m, 3)} м/с;   d = ${fmtNum(section5.d_coef, 3)};   X_м = ((5 − F) / 4) · d · H = ${fmtNum(section5.X_m, 1)} м`,
-      '(5.2)'
+    pText(
+      `Расчёт приземных концентраций в контрольной точке с координатами X = ${fmtTrim(inputs.controlPointX, 0)} м, Y = ${fmtTrim(inputs.controlPointY, 0)} м выполнен по методике ОНД-86 [2; 1, с. 494–499].`
     ),
     ...pFormula(
-      `C_м = (A · M · F · m · n · η_р) / (H^2 · (L_д · Δt)^(1/3)) = ${fmtNum(section5.C_m, 4)} мг/м³`,
-      '(5.3)',
-      `С учётом фоновой концентрации Cм + Cф = ${fmtNum(section5.C_m_withBg, 4)} мг/м³ (ПДКмр = ${fmtNum(section4.dominant.pdkMr, 3)} мг/м³) [2].`
+      `C_{м,i} = (A · M_i · F_i · m · n · η_р) / (H^2 · cbrt(L_д · Δt)) = (${fmtTrim(city.A, 0)} · ${fmtNum(section4.dominant.M_gs, 4)} · ${fmtNum(section4.dominant.F, 1)} · ${fmtNum(section4.m_coef, 3)} · ${fmtNum(section4.n_coef, 3)} · ${fmtNum(city.eta_p, 2)}) / (${fmtTrim(inputs.stackHeight, 1)}^2 · cbrt(${fmtNum(section4.L_d, 3)} · ${fmtNum(section4.deltaT, 1)})) = ${fmtNum(section5.C_m, 4)} мг/м³`,
+      '(5.3)'
+    ),
+    ...section5.pointConcentrations.map((row) =>
+      pText(
+        `• для ${row.formula}: Cм = ${fmtNum(row.C_m, 4)} мг/м³ (с фоном Cм + Cф = ${fmtNum(row.C_m + row.cBackground, 4)} мг/м³);`,
+        { sizePt: 11.5, indentFirstLineTwips: 360, spaceBeforeTwips: 10, spaceAfterTwips: 15, lineTwips: 280 }
+      )
     ),
     ...pFormula(
-      `C_x = S_1 · C_м = ${fmtNum(section5.S1, 3)} · ${fmtNum(section5.C_m, 4)} = ${fmtNum(section5.C_x, 4)} мг/м³`,
-      '(5.4)',
-      `При X = ${fmtTrim(inputs.controlPointX, 0)} м: X / Xм = ${fmtNum(section5.xRatio, 3)}, S₁ = ${fmtNum(section5.S1, 3)}.`
+      section4.v_m <= 0.5
+        ? `u_м = 0,500 м/с;   d = 2,48 · (1 + 0,28 · cbrt(f)) = ${fmtNum(section5.d_coef, 3)}`
+        : section4.v_m <= 2.0
+        ? `u_м = v_м = ${fmtNum(section5.u_m, 3)} м/с;   d = 4,95 · (1 + 0,28 · cbrt(f)) = ${fmtNum(section5.d_coef, 3)}`
+        : `u_м = v_м · (1 + 0,12 · √f) = ${fmtNum(section5.u_m, 3)} м/с;   d = 7 · √v_м · (1 + 0,28 · cbrt(f)) = ${fmtNum(section5.d_coef, 3)}`,
+      '(5.4)'
     ),
     ...pFormula(
-      `C_действ = S_2 · C_x + C_ф = ${fmtNum(section5.S2, 3)} · ${fmtNum(section5.C_x, 4)} + ${fmtNum(section4.dominant.cBackground, 4)} = ${fmtNum(section5.C_actual, 4)} мг/м³`,
-      '(5.5)',
-      `Контрольная точка (${fmtTrim(inputs.controlPointX, 0)}; ${fmtTrim(inputs.controlPointY, 0)}) м: t_y = ${fmtNum(section5.t_y, 3)}, S₂ = ${fmtNum(section5.S2, 3)}, доля ПДКмр составляет ${fmtNum(section5.pdkRatioPercent, 1)}% (${section5.isPointCompliant ? 'условие выполнено' : 'превышение ПДК'}). Сводный расчёт для всех ЗВ и группы суммации №7 приведён в таблице 5.3.`
+      `X_м = ((5 − F) / 4) · d · H = ((5 − ${fmtNum(section4.dominant.F, 1)}) / 4) · ${fmtNum(section5.d_coef, 3)} · ${fmtTrim(inputs.stackHeight, 1)} = ${fmtNum(section5.X_m, 2)} м`,
+      '(5.5)'
     ),
+    ...pFormula(
+      `X̄ = X / X_м = ${fmtTrim(inputs.controlPointX, 0)} / ${fmtNum(section5.X_m, 2)} = ${fmtNum(section5.xRatio, 4)} ⇒ S_1 = ${fmtNum(section5.S1, 4)};   C_x = S_1 · C_м = ${fmtNum(section5.S1, 4)} · ${fmtNum(section5.C_m, 4)} = ${fmtNum(section5.C_x, 4)} мг/м³`,
+      '(5.6)'
+    ),
+    ...pFormula(
+      `t_y = (u · Y^2) / X^2 = (${fmtNum(section5.u_used_for_Cy, 3)} · ${fmtTrim(inputs.controlPointY, 0)}^2) / ${fmtTrim(inputs.controlPointX, 0)}^2 = ${fmtNum(section5.t_y, 4)}`,
+      '(5.7)'
+    ),
+    ...pFormula(
+      `S_2 = 1 / ((1 + 5 · t_y + 12,8 · t_y^2 + 17 · t_y^3 + 45,1 · t_y^4)^2) = 1 / ((1 + ${fmtNum(5 * section5.t_y, 4)} + ${fmtNum(12.8 * section5.t_y ** 2, 4)} + ${fmtNum(17 * section5.t_y ** 3, 4)} + ${fmtNum(45.1 * section5.t_y ** 4, 4)})^2) = ${fmtNum(section5.S2, 4)}`,
+      '(5.8)'
+    ),
+    ...pFormula(
+      `C_y = S_2 · C_x = ${fmtNum(section5.S2, 4)} · ${fmtNum(section5.C_x, 4)} = ${fmtNum(section5.C_y, 4)} мг/м³;   C_действ = C_y + C_ф = ${fmtNum(section5.C_y, 4)} + ${fmtNum(section4.dominant.cBackground, 4)} = ${fmtNum(section5.C_actual, 4)} мг/м³`,
+      '(5.9)'
+    ),
+    ...pLegend([
+      `u = ${fmtNum(section5.u_used_for_Cy, 3)} м/с — расчётная скорость ветра в контрольной точке;`,
+      `S₁ = ${fmtNum(section5.S1, 4)} — безразмерный коэффициент продольного рассеивания при X/Xм = ${fmtNum(section5.xRatio, 4)} [2, п. 2.12];`,
+      `S₂ = ${fmtNum(section5.S2, 4)} — безразмерный коэффициент поперечного рассеивания [2, п. 2.13];`,
+      `Cдейств = ${fmtNum(section5.C_actual, 4)} мг/м³ (${fmtNum(section5.pdkRatioPercent, 1)}% от ПДКмр = ${fmtTrim(section4.dominant.pdkMr, 3)} мг/м³) — ${section5.isPointCompliant ? 'условие выполняется' : 'превышение ПДК'}.`,
+    ]),
     pTableCaption(
       `Таблица 5.3 — Приземные концентрации в точке местности (${fmtTrim(inputs.controlPointX, 0)}; ${fmtTrim(inputs.controlPointY, 0)}) м по всем веществам`
     ),
@@ -1046,16 +1241,37 @@ export async function buildCourseworkWordDocument(
     // ==================== РАЗДЕЛ 6 ====================
     pHeading('6 РАСЧЕТ ЭКОНОМИЧЕСКОГО УЩЕРБА ОТ ЗАГРЯЗНЕНИЯ АТМОСФЕРНОГО ВОЗДУХА ВЫБРОСАМИ ПРОЕКТИРУЕМОГО ОБЪЕКТА', 1),
     pHeading('6.1 Определение возможного ущерба народному хозяйству. Расчет возможного количества налогов и штрафов', 2),
+    pText('Поправка на рассеивание примесей по высоте трубы и тепловому подъёму факела [1, с. 486–489]:'),
     ...pFormula(
-      `φ = 1 + Δt / 75 = 1 + ${fmtNum(section4.deltaT, 1)} / 75 = ${fmtNum(section6.phi, 3)};   f_ущ = 100 / (100 + φ · H) = ${fmtNum(section6.fDamage, 3)}`,
-      '(6.1)',
-      `Приняты параметры [1, с. 486–489]: γ = ${fmtNum(section6.gamma, 2)} у.е./усл.т, δ = ${fmtNum(section6.delta, 2)} (${section6.zoneName}), fтв = ${fmtNum(section6.fSolid, 2)}, fгаз = ${fmtNum(section6.fGas, 2)}. Возможный ущерб без очистки Ув = ${fmtNum(section6.sumDamage_noCleanup, 1)} у.е./год, полный возможный ущерб Ув.полн = ${fmtNum(section6.sumTotalDamage_noCleanup, 1)} у.е./год.`
+      `φ = 1 + Δt / 75 = 1 + ${fmtNum(section4.deltaT, 1)} / 75 = ${fmtNum(section6.phi, 3)};   f_ущ = 100 / (100 + φ · H) = 100 / (100 + ${fmtNum(section6.phi, 3)} · ${fmtTrim(inputs.stackHeight, 1)}) = ${fmtNum(section6.fDamage, 4)}`,
+      '(6.1)'
     ),
+    ...pFormula(
+      `У_{в,i} = γ · δ · f_i · A_i · M'_{в,i};   У_в = ∑ У_{в,i} = ${fmtNum(section6.sumDamage_noCleanup, 2)} у.е./год`,
+      '(6.2)'
+    ),
+    ...pFormula(
+      `У_{в.полн} = У_в + У_{н.в} + У_{ш.в} = ${fmtNum(section6.sumDamage_noCleanup, 2)} + ${fmtNum(section6.sumTaxes_noCleanup, 2)} + ${fmtNum(section6.sumFines_noCleanup, 2)} = ${fmtNum(section6.sumTotalDamage_noCleanup, 2)} у.е./год`,
+      '(6.3)'
+    ),
+    ...pLegend([
+      `γ = ${fmtNum(section6.gamma, 2)} у.е./усл.т — удельный экономический ущерб от выброса условной тонны примеси;`,
+      `δ = ${fmtNum(section6.delta, 2)} — коэффициент относительной опасности загрязнения территории (${section6.zoneName});`,
+      `fтв = ${fmtNum(section6.fSolid, 4)}, fгаз = ${fmtNum(section6.fGas, 4)} — коэффициенты характера рассеивания в атмосфере;`,
+      `kш = ${fmtTrim(section6.penaltyMultiplier, 0)} — кратность штрафа за сверхлимитный выброс (M' > НДВ').`,
+    ]),
     pHeading('6.2 Определение фактического ущерба народному хозяйству с учетом природоохранных мероприятий', 2),
     ...pFormula(
-      `У_пред = У_в.полн − У_ф.полн = ${fmtNum(section6.sumTotalDamage_noCleanup, 1)} − ${fmtNum(section6.sumTotalDamage_actual, 1)} = ${fmtNum(section6.preventedDamage, 1)} у.е./год`,
-      '(6.2)',
-      `Фактический ущерб Уф = ${fmtNum(section6.sumDamage_actual, 1)} у.е./год, экологический налог Ун = ${fmtNum(section6.sumTaxes_actual, 1)} у.е./год, штраф при превышении НДВ (kш = ${fmtTrim(section6.penaltyMultiplier, 0)}) Уш = ${fmtNum(section6.sumFines_actual, 1)} у.е./год.`
+      `У_{ф,i} = γ · δ · f_i · A_i · M'_{ф,i};   У_ф = ∑ У_{ф,i} = ${fmtNum(section6.sumDamage_actual, 2)} у.е./год`,
+      '(6.4)'
+    ),
+    ...pFormula(
+      `У_{ф.полн} = У_ф + У_н + У_ш = ${fmtNum(section6.sumDamage_actual, 2)} + ${fmtNum(section6.sumTaxes_actual, 2)} + ${fmtNum(section6.sumFines_actual, 2)} = ${fmtNum(section6.sumTotalDamage_actual, 2)} у.е./год`,
+      '(6.5)'
+    ),
+    ...pFormula(
+      `У_пред = У_{в.полн} − У_{ф.полн} = ${fmtNum(section6.sumTotalDamage_noCleanup, 2)} − ${fmtNum(section6.sumTotalDamage_actual, 2)} = ${fmtNum(section6.preventedDamage, 2)} у.е./год`,
+      '(6.6)'
     ),
     pTableCaption('Таблица 6.1 — Эколого-экономический ущерб, налог и штраф по веществам (у.е./год)'),
     new Table({
@@ -1109,21 +1325,33 @@ export async function buildCourseworkWordDocument(
 
     // ==================== РАЗДЕЛ 7 ====================
     pHeading('7 РАСЧЕТ ЭКОНОМИЧЕСКОГО ЭФФЕКТА ОТ ПРИРОДООХРАННЫХ МЕРОПРИЯТИЙ', 1),
+    pText(`Годовые текущие затраты на содержание и эксплуатацию газоочистного оборудования («${collector.name}») и экономическая эффективность природоохранных мероприятий определяются согласно [1, с. 490]:`),
     ...pFormula(
-      `N_у = (L_д · ΔP · k) / 1000 = (${fmtNum(section4.L_d, 3)} · ${fmtTrim(collector.deltaP, 0)} · ${fmtNum(section7.kFanReserve, 2)}) / 1000 = ${fmtNum(section7.N_u_kW, 2)} кВт;   N_г = N_у · τ = ${fmtNum(section7.N_g_kWh, 0)} кВт·ч/год`,
-      '(7.1)',
-      `Расчёт выполнен для газоочистного аппарата «${collector.name}» [1, с. 490].`
+      `N_у = (L_д · ΔP · k) / 1000 = (${fmtNum(section4.L_d, 3)} · ${fmtTrim(collector.deltaP, 0)} · ${fmtNum(section7.kFanReserve, 2)}) / 1000 = ${fmtNum(section7.N_u_kW, 2)} кВт;   N_г = N_у · τ = ${fmtNum(section7.N_u_kW, 2)} · ${fmtTrim(inputs.operatingHours, 0)} = ${fmtNum(section7.N_g_kWh, 0)} кВт·ч/год`,
+      '(7.1)'
     ),
     ...pFormula(
-      `З_э = N_г · С_э = ${fmtNum(section7.Z_e, 1)} у.е./год;   З_а = ${fmtNum(section7.Z_a, 1)};   З_р = ${fmtNum(section7.Z_r, 1)};   З_тек = ${fmtNum(section7.Z_tek, 1)} у.е./год`,
+      `З_э = N_г · С_э = ${fmtNum(section7.N_g_kWh, 0)} · ${fmtNum(section7.electricityPrice, 3)} = ${fmtNum(section7.Z_e, 2)} у.е./год`,
       '(7.2)'
     ),
     ...pFormula(
-      `Э_о = У_пред − З_тек = ${fmtNum(section7.E_o, 1)} у.е./год;   Э_х = Э_о − k_н · З_кап = ${fmtNum(section7.E_h, 1)} у.е./год`,
-      '(7.3)',
+      `З_а = α_а · З_{кап} = ${fmtNum(section7.amortizationRate, 3)} · ${fmtTrim(section7.Z_cap, 0)} = ${fmtNum(section7.Z_a, 2)} у.е./год;   З_р = α_р · З_{кап} = ${fmtNum(section7.repairRate, 4)} · ${fmtTrim(section7.Z_cap, 0)} = ${fmtNum(section7.Z_r, 2)} у.е./год`,
+      '(7.3)'
+    ),
+    ...pFormula(
+      `З_{тек} = З_э + З_а + З_р = ${fmtNum(section7.Z_e, 2)} + ${fmtNum(section7.Z_a, 2)} + ${fmtNum(section7.Z_r, 2)} = ${fmtNum(section7.Z_tek, 2)} у.е./год`,
+      '(7.4)'
+    ),
+    ...pLegend([
+      `ΔP = ${fmtTrim(collector.deltaP, 0)} Па — гидравлическое сопротивление газоочистного аппарата; k = ${fmtNum(section7.kFanReserve, 2)} — коэффициент запаса;`,
+      `Сэ = ${fmtNum(section7.electricityPrice, 3)} у.е./(кВт·ч) — тариф на электроэнергию; Зкап = ${fmtTrim(section7.Z_cap, 0)} у.е. — капиталовложения;`,
+      `αа = ${fmtNum(section7.amortizationRate, 3)}, αр = ${fmtNum(section7.repairRate, 4)}, kн = ${fmtNum(section7.normEfficiency, 2)} — нормы амортизации, ремонта и эффективности.`,
+    ]),
+    ...pFormula(
       section7.paybackYears !== null
-        ? `Срок окупаемости капитальных вложений составляет Tок = Зкап / Эо = ${fmtNum(section7.paybackYears, 2)} лет.`
-        : undefined
+        ? `Э_о = У_пред − З_{тек} = ${fmtNum(section6.preventedDamage, 2)} − ${fmtNum(section7.Z_tek, 2)} = ${fmtNum(section7.E_o, 2)} у.е./год;   Э_х = Э_о − k_н · З_{кап} = ${fmtNum(section7.E_h, 2)} у.е./год;   T_{ок} = З_{кап} / Э_о = ${fmtNum(section7.paybackYears, 2)} лет`
+        : `Э_о = У_пред − З_{тек} = ${fmtNum(section6.preventedDamage, 2)} − ${fmtNum(section7.Z_tek, 2)} = ${fmtNum(section7.E_o, 2)} у.е./год;   Э_х = Э_о − k_н · З_{кап} = ${fmtNum(section7.E_h, 2)} у.е./год`,
+      '(7.5)'
     ),
     pTableCaption('Таблица 7.1 — Технико-экономические показатели принятого газоочистного оборудования'),
     new Table({

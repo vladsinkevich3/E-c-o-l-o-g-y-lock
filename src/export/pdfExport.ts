@@ -16,6 +16,7 @@
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import { FullCourseworkCalculation } from '../logic/calculations';
+import { extractSvgDimensions, svgStringToPngDataUrl } from '../components/EcologyDiagrams';
 
 const UNSUPPORTED_COLOR_FN_RE = /(?:oklch|oklab|color-mix|lab|lch|color)\([^)]*(?:\([^)]*\)[^)]*)*\)/gi;
 
@@ -158,11 +159,52 @@ function sanitizeClonedSection(
   });
 }
 
+function decodeSvgDataUri(src: string): string | null {
+  const prefix = 'data:image/svg+xml';
+  if (!src.startsWith(prefix)) return null;
+  const commaIdx = src.indexOf(',');
+  if (commaIdx === -1) return null;
+  const meta = src.slice(0, commaIdx);
+  const payload = src.slice(commaIdx + 1);
+  if (meta.includes(';base64')) {
+    try {
+      return decodeURIComponent(escape(atob(payload)));
+    } catch {
+      return atob(payload);
+    }
+  }
+  try {
+    return decodeURIComponent(payload);
+  } catch {
+    return payload;
+  }
+}
+
+/** Предварительно растеризует встроенные SVG-изображения (вкл. штриховки <pattern> и маркеры) в PNG */
+async function preRasterizeSectionSvgImages(section: HTMLElement): Promise<Map<number, string>> {
+  const imgs = Array.from(section.querySelectorAll<HTMLImageElement>('img'));
+  const replacements = new Map<number, string>();
+  await Promise.all(
+    imgs.map(async (img, idx) => {
+      const src = img.getAttribute('src') || '';
+      const svgText = decodeSvgDataUri(src);
+      if (!svgText) return;
+      const dims = extractSvgDimensions(svgText);
+      const pngDataUrl = await svgStringToPngDataUrl(svgText, dims.width, dims.height, 2);
+      if (pngDataUrl) {
+        replacements.set(idx, pngDataUrl);
+      }
+    })
+  );
+  return replacements;
+}
+
 async function captureSectionToCanvas(
   section: HTMLElement,
   resolveColor: (c: string) => string
 ): Promise<HTMLCanvasElement> {
   const colorSnapshot = snapshotResolvedColors(section, resolveColor);
+  const svgPngReplacements = await preRasterizeSectionSvgImages(section);
   const markerAttr = 'data-pdf-capture-target';
   section.setAttribute(markerAttr, '1');
 
@@ -179,6 +221,13 @@ async function captureSectionToCanvas(
         const clonedTarget = clonedDoc.querySelector<HTMLElement>(`[${markerAttr}="1"]`);
         if (clonedTarget) {
           sanitizeClonedSection(clonedDoc, clonedTarget, colorSnapshot);
+          const clonedImgs = Array.from(clonedTarget.querySelectorAll<HTMLImageElement>('img'));
+          clonedImgs.forEach((img, idx) => {
+            const pngUrl = svgPngReplacements.get(idx);
+            if (pngUrl) {
+              img.setAttribute('src', pngUrl);
+            }
+          });
         }
       },
     });
@@ -220,8 +269,6 @@ export async function buildReportPdfDocument(
 
   for (const section of targets) {
     const isA3Landscape = section.getAttribute('data-page-format') === 'a3-landscape';
-    const canvas = await captureSectionToCanvas(section, resolveColor);
-    if (canvas.width === 0 || canvas.height === 0) continue;
 
     if (isA3Landscape) {
       if (!isFirstPage) {
@@ -229,7 +276,29 @@ export async function buildReportPdfDocument(
       }
       isFirstPage = false;
 
-      // Лист А3 (420×297 мм): чертёж SVG уже содержит рамку ЕСКД (20 мм слева, 5 мм по краям) и основную надпись
+      // Лист А3 (420×297 мм): напрямую растеризуем векторный ЕСКД чертёж в высоком разрешении (3360×2376)
+      const a3Img = section.querySelector<HTMLImageElement>('img');
+      const a3SvgText = a3Img ? decodeSvgDataUri(a3Img.getAttribute('src') || '') : null;
+      if (a3SvgText) {
+        const dims = extractSvgDimensions(a3SvgText);
+        const pngDataUrl = await svgStringToPngDataUrl(a3SvgText, dims.width, dims.height, 2);
+        if (pngDataUrl) {
+          const boxX = 4;
+          const boxY = 4;
+          const boxW = 412;
+          const boxH = 289;
+          const scale = Math.min(boxW / dims.width, boxH / dims.height);
+          const drawW = dims.width * scale;
+          const drawH = dims.height * scale;
+          const offsetX = boxX + (boxW - drawW) / 2;
+          const offsetY = boxY + (boxH - drawH) / 2;
+          pdf.addImage(pngDataUrl, 'PNG', offsetX, offsetY, drawW, drawH);
+          continue;
+        }
+      }
+
+      const canvas = await captureSectionToCanvas(section, resolveColor);
+      if (canvas.width === 0 || canvas.height === 0) continue;
       const boxX = 4;
       const boxY = 4;
       const boxW = 412;
@@ -244,6 +313,9 @@ export async function buildReportPdfDocument(
       pdf.addImage(imgData, 'PNG', offsetX, offsetY, drawW, drawH);
       continue;
     }
+
+    const canvas = await captureSectionToCanvas(section, resolveColor);
+    if (canvas.width === 0 || canvas.height === 0) continue;
 
     // Стандартный портретный лист А4 (210×297 мм) с рамкой ГОСТ (20 мм слева, 5 мм по остальным краям)
     const contentX = 24;

@@ -28,6 +28,7 @@ import {
   interpolateKNo2,
 } from '../data/ecologyCatalog';
 import {
+  extractSvgDimensions,
   generateA3CourseworkSheetSvg,
   generateBoilerProcessSvg,
   generateDispersionProfileSvg,
@@ -43,8 +44,9 @@ import {
 } from '../export/excelExport';
 import { buildCourseworkDocxBuffer } from '../export/wordExport';
 
-test('Справочники экологии: города (>=60), топлива табл. 6.12, топки, золоуловители и роза ветров = 100%', () => {
-  assert.ok(Object.keys(CITIES_DATA).length >= 60, `Ожидалось >= 60 городов, получено ${Object.keys(CITIES_DATA).length}`);
+test('Справочники экологии: города (>=115, включая Кишинёв, РФ, Украину, Беларусь), топлива табл. 6.12 и роза ветров = 100%', () => {
+  assert.ok(Object.keys(CITIES_DATA).length >= 115, `Ожидалось >= 115 городов, получено ${Object.keys(CITIES_DATA).length}`);
+  assert.equal(CITIES_DATA['СЛЦ'], undefined, 'Слуцк должен оставаться пользовательским городом, а не встроенным');
   assert.equal(CITIES_DATA['ХАБ'].u_avg, 3.2);
   assert.equal(CITIES_DATA['ХАБ'].t_v, 26.8);
   assert.deepEqual(CITIES_DATA['ХАБ'].windRose, {
@@ -63,6 +65,15 @@ test('Справочники экологии: города (>=60), топлив
   assert.ok(CITIES_DATA['БРН'] && CITIES_DATA['БРН'].name === 'Барановичи');
   assert.ok(CITIES_DATA['КЗН'] && CITIES_DATA['КЗН'].name === 'Казань');
   assert.ok(CITIES_DATA['АСТН'] && CITIES_DATA['АСТН'].name === 'Астана');
+  assert.ok(CITIES_DATA['КИШ'] && CITIES_DATA['КИШ'].name === 'Кишинёв');
+  assert.ok(CITIES_DATA['БЛЦ'] && CITIES_DATA['БЛЦ'].name === 'Бельцы');
+  assert.ok(CITIES_DATA['ТРС'] && CITIES_DATA['ТРС'].name === 'Тирасполь');
+  assert.ok(CITIES_DATA['ХРК'] && CITIES_DATA['ХРК'].name === 'Харьков');
+  assert.ok(CITIES_DATA['ДНП'] && CITIES_DATA['ДНП'].name === 'Днепр');
+  assert.ok(CITIES_DATA['ЛЬВ'] && CITIES_DATA['ЛЬВ'].name === 'Львов');
+  assert.ok(CITIES_DATA['ТВР'] && CITIES_DATA['ТВР'].name === 'Тверь');
+  assert.ok(CITIES_DATA['ЯРС'] && CITIES_DATA['ЯРС'].name === 'Ярославль');
+  assert.ok(CITIES_DATA['ЖДН'] && CITIES_DATA['ЖДН'].name === 'Жодино');
   for (const city of Object.values(CITIES_DATA)) {
     const sum = Object.values(city.windRose).reduce((a, b) => a + b, 0);
     assert.ok(Math.abs(sum - 100) < 0.01, `Сумма розы ветров для ${city.name} должна быть 100%`);
@@ -102,6 +113,15 @@ test('Парсер и форматер шифра задания «Инжене�
 
   const parsedNvg = parseTaskCipher('Котельная – Новгород – ТР – ТПР – ЦН15 – B1200 – T1600-H25');
   assert.equal(parsedNvg.cityCode, 'НВГ');
+
+  const parsedChisinau = parseTaskCipher('Котельная – Кишинев – ДМ – ТПР – ЦН15 – B1540 – T1600-H27');
+  assert.equal(parsedChisinau.cityCode, 'КИШ');
+
+  const parsedDnipro = parseTaskCipher('Котельная – Днепропетровск – ДМ – ТПР – ЦН15 – B1540 – T1600-H27');
+  assert.equal(parsedDnipro.cityCode, 'ДНП');
+
+  const parsedMogilev = parseTaskCipher('Котельная – Могилев – ДМ – ТПР – ЦН15 – B1540 – T1600-H27');
+  assert.equal(parsedMogilev.cityCode, 'МГЛ');
 
   const formatted = formatCipherString(KHABAROVSK_DM_CIPHER);
   assert.ok(formatted.includes('ХАБ') && formatted.includes('ДМ') && formatted.includes('ЦН15'));
@@ -274,12 +294,17 @@ test('Генераторы 7 векторных диаграмм + сводны�
     assert.ok(lightSvg.startsWith('<svg') && lightSvg.endsWith('</svg>'));
     assert.ok(darkSvg.includes('fill="#ffffff"'), 'Фон диаграммы должен быть белым (#ffffff)');
     assert.ok(lightSvg.includes('fill="#ffffff"'), 'Фон диаграммы должен быть белым (#ffffff)');
+    const dims = extractSvgDimensions(lightSvg);
+    assert.ok(dims.width >= 600 && dims.height >= 300, `Некорректные размеры SVG: ${dims.width}x${dims.height}`);
   }
   const a3Svg = generateA3CourseworkSheetSvg(calc, 'light');
   assert.ok(a3Svg.includes('КОП') && a3Svg.includes('Курсовая работа'));
+  assert.ok(a3Svg.includes('width="1680"') && a3Svg.includes('height="1188"'), 'Лист А3 должен иметь явные числовые width/height для растрирования');
+  assert.ok(!a3Svg.includes('width="100%"'), 'Лист А3 не должен иметь процентный width="100%"');
+  assert.deepEqual(extractSvgDimensions(a3Svg), { width: 1680, height: 1188 });
 });
 
-test('Экспорт Word (.docx): валидный архив, таблицы 4.2/5.3, альбомный раздел А3 и отсутствие сырого LaTeX', async () => {
+test('Экспорт Word (.docx): валидный архив, таблицы 4.2/5.3, формулы OMML, легенды "где:" и отсутствие $ / LaTeX', async () => {
   const calc = calculateCoursework(KHABAROVSK_DM_CIPHER);
   const docxBuf = await buildCourseworkDocxBuffer(calc);
   assert.ok(docxBuf.byteLength > 5000);
@@ -288,8 +313,10 @@ test('Экспорт Word (.docx): валидный архив, таблицы 4
   assert.ok(docXmlFile, 'В .docx архиве должен быть word/document.xml');
   const docXml = await docXmlFile.async('string');
   assert.ok(docXml.includes('Таблица 4.2') && docXml.includes('Таблица 5.3'));
+  assert.ok(docXml.includes('где:'), 'В отчёте Word должны присутствовать подробные расшифровки "где:"');
+  assert.ok(docXml.includes('<m:oMath'), 'В отчёте Word должны присутствовать формулы OMML');
   assert.ok(docXml.includes('landscape'), 'В .docx должен присутствовать альбомный раздел А3 для Приложения А');
-  assert.ok(!docXml.includes('\\frac') && !docXml.includes('\\text{'), 'В Word XML не должно быть сырого LaTeX');
+  assert.ok(!docXml.includes('\\frac') && !docXml.includes('\\text{') && !docXml.includes('\\cdot'), 'В Word XML не должно быть сырого LaTeX');
   assert.ok(!docXml.includes('$'), 'В Word XML не должно быть маркеров $...$');
 });
 

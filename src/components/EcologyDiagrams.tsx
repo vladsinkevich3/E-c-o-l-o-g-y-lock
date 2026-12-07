@@ -918,7 +918,7 @@ export function generateA3CourseworkSheetSvg(
   const shortReviewer = abbreviateFio(cipher.reviewerName, 'Золотарева И.М.');
   const groupCode = escapeXml(cipher.groupName || '11004224');
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="auto" style="background:#ffffff;display:block">
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="background:#ffffff;display:block">
   <defs>
     <marker id="a3Arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#000000"/>
@@ -1170,51 +1170,140 @@ export function generateA3CourseworkSheetSvg(
 }
 
 /**
- * Конвертация SVG-строки в PNG (Uint8Array) в браузере для вставки в отчёт Word (.docx)
+ * Извлекает номинальные размеры (width, height) SVG из viewBox или атрибутов корневого <svg>
  */
-export async function svgStringToPngBytes(
+export function extractSvgDimensions(svgString: string): { width: number; height: number } {
+  const vbMatch = svgString.match(/viewBox\s*=\s*["']\s*[\d.-]+\s+[\d.-]+\s+([\d.]+)\s+([\d.]+)\s*["']/i);
+  if (vbMatch) {
+    const w = parseFloat(vbMatch[1]);
+    const h = parseFloat(vbMatch[2]);
+    if (Number.isFinite(w) && w > 0 && Number.isFinite(h) && h > 0) {
+      return { width: w, height: h };
+    }
+  }
+  const wMatch = svgString.match(/<svg[^>]*?\bwidth\s*=\s*["']([\d.]+)(?:px)?["']/i);
+  const hMatch = svgString.match(/<svg[^>]*?\bheight\s*=\s*["']([\d.]+)(?:px)?["']/i);
+  const w = wMatch ? parseFloat(wMatch[1]) : 680;
+  const h = hMatch ? parseFloat(hMatch[1]) : 360;
+  return {
+    width: Number.isFinite(w) && w > 0 ? w : 680,
+    height: Number.isFinite(h) && h > 0 ? h : 360,
+  };
+}
+
+function normalizeSvgRootDimensions(svgString: string, width: number, height: number): string {
+  return svgString.replace(/<svg\b([^>]*)>/i, (_full, attrs: string) => {
+    const cleaned = attrs
+      .replace(/\s+width\s*=\s*["'][^"']*["']/gi, '')
+      .replace(/\s+height\s*=\s*["'][^"']*["']/gi, '');
+    return `<svg${cleaned} width="${width}" height="${height}">`;
+  });
+}
+
+function loadSvgImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const timer = window.setTimeout(() => reject(new Error('SVG load timeout')), 4000);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      if (typeof img.decode === 'function') {
+        img.decode().then(() => resolve(img)).catch(() => resolve(img));
+      } else {
+        resolve(img);
+      }
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      reject(new Error('SVG load error'));
+    };
+    img.src = src;
+  });
+}
+
+async function renderSvgToCanvas(
   svgString: string,
-  width: number,
-  height: number
-): Promise<Uint8Array | null> {
+  width?: number,
+  height?: number,
+  scale = 2
+): Promise<HTMLCanvasElement | null> {
   if (typeof document === 'undefined' || typeof Image === 'undefined') {
     return null;
   }
-  return new Promise((resolve) => {
-    try {
-      const scale = 2; // 2x Retina качество для Word
-      const canvas = document.createElement('canvas');
-      canvas.width = width * scale;
-      canvas.height = height * scale;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        resolve(null);
-        return;
-      }
+  const dims = extractSvgDimensions(svgString);
+  const targetW = Math.max(1, Math.round(width ?? dims.width));
+  const targetH = Math.max(1, Math.round(height ?? dims.height));
+  const normalizedSvg = normalizeSvgRootDimensions(svgString, targetW, targetH);
 
-      const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const img = new Image();
-      img.onload = () => {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        URL.revokeObjectURL(url);
-        canvas.toBlob((pngBlob) => {
-          if (!pngBlob) {
-            resolve(null);
-            return;
-          }
-          pngBlob.arrayBuffer().then((buf) => resolve(new Uint8Array(buf))).catch(() => resolve(null));
-        }, 'image/png');
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        resolve(null);
-      };
-      img.src = url;
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW * scale;
+  canvas.height = targetH * scale;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  let img: HTMLImageElement | null = null;
+  const dataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(normalizedSvg)}`;
+  try {
+    img = await loadSvgImage(dataUri);
+  } catch {
+    const blob = new Blob([normalizedSvg], { type: 'image/svg+xml;charset=utf-8' });
+    const blobUrl = URL.createObjectURL(blob);
+    try {
+      img = await loadSvgImage(blobUrl);
     } catch {
-      resolve(null);
+      img = null;
+    } finally {
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 500);
     }
-  });
+  }
+
+  if (!img) return null;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+/**
+ * Конвертация SVG-строки в PNG (Uint8Array) в браузере для скачивания и вставки в Word (.docx)
+ */
+export async function svgStringToPngBytes(
+  svgString: string,
+  width?: number,
+  height?: number,
+  scale = 2
+): Promise<Uint8Array | null> {
+  try {
+    const canvas = await renderSvgToCanvas(svgString, width, height, scale);
+    if (!canvas) return null;
+    return await new Promise<Uint8Array | null>((resolve) => {
+      canvas.toBlob((pngBlob) => {
+        if (!pngBlob) {
+          resolve(null);
+          return;
+        }
+        pngBlob.arrayBuffer().then((buf) => resolve(new Uint8Array(buf))).catch(() => resolve(null));
+      }, 'image/png');
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Конвертация SVG-строки в PNG Data URL для надёжного рендеринга векторных схем и А3 в PDF
+ */
+export async function svgStringToPngDataUrl(
+  svgString: string,
+  width?: number,
+  height?: number,
+  scale = 2
+): Promise<string | null> {
+  try {
+    const canvas = await renderSvgToCanvas(svgString, width, height, scale);
+    if (!canvas) return null;
+    return canvas.toDataURL('image/png');
+  } catch {
+    return null;
+  }
 }

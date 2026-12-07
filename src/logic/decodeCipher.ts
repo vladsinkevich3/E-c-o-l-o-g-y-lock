@@ -162,22 +162,37 @@ function buildCityLookupMaps(): {
   idByToken: Record<string, string>;
   sortedNameEntries: Array<[string, string]>;
 } {
-  const idByToken: Record<string, string> = {
-    ростов: 'РНД',
-    новгород: 'НВГ',
-    великийновгород: 'НВГ',
-  };
-  const nameEntries: Array<[string, string]> = [
+  const aliases: Array<[string, string]> = [
     ['ростов', 'РНД'],
-    ['великийновгород', 'НВГ'],
     ['новгород', 'НВГ'],
+    ['великийновгород', 'НВГ'],
+    ['днепропетровск', 'ДНП'],
+    ['кишинев', 'КИШ'],
+    ['кишинёв', 'КИШ'],
+    ['chisinau', 'КИШ'],
+    ['орел', 'ОРЛ'],
+    ['могилев', 'МГЛ'],
+    ['береза', 'БРЗ'],
+    ['рогачев', 'РГЧ'],
   ];
+  const idByToken: Record<string, string> = {};
+  const nameEntries: Array<[string, string]> = [];
+  for (const [key, id] of aliases) {
+    idByToken[key] = id;
+    nameEntries.push([key, id]);
+  }
   for (const [id, data] of Object.entries(getAllCitiesMap())) {
-    idByToken[id.toLowerCase()] = id;
+    const idLow = id.toLowerCase();
+    idByToken[idLow] = id;
     const normName = data.name.toLowerCase().replace(/[\s\-]/g, '');
+    const normNameNoYo = normName.replace(/ё/g, 'е');
     idByToken[normName] = id;
+    idByToken[normNameNoYo] = id;
     nameEntries.push([normName, id]);
-    nameEntries.push([id.toLowerCase(), id]);
+    if (normNameNoYo !== normName) {
+      nameEntries.push([normNameNoYo, id]);
+    }
+    nameEntries.push([idLow, id]);
   }
   nameEntries.sort((a, b) => b[0].length - a[0].length);
   return { idByToken, sortedNameEntries: nameEntries };

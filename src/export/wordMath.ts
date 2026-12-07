@@ -58,6 +58,8 @@ const UNIT_PATTERNS: readonly RegExp[] = [
   /^кг\/\(м²·ч\)/,
   /^\(м²·ч\)\/кг/,
   /^м³\/\(ч·м²\)/,
+  /^усл\.т\/т/,
+  /^усл\.т/,
   /^у\.е\.\/\(кВт·ч\)/,
   /^у\.е\.\/усл\.т/,
   /^у\.е\.\/год/,
@@ -81,6 +83,7 @@ const UNIT_PATTERNS: readonly RegExp[] = [
   /^м³\/кг/,
   /^м³\/м³/,
   /^м³\/с/,
+  /^м³\/год/,
   /^г\/с(?![А-Яа-яЁёA-Za-z])/,
   /^МВт(?![А-Яа-яЁёA-Za-z])/,
   /^кВт(?![А-Яа-яЁёA-Za-z])/,
@@ -97,6 +100,7 @@ const UNIT_PATTERNS: readonly RegExp[] = [
   /^м²(?![А-Яа-яЁёA-Za-z])/,
   /^м³(?![А-Яа-яЁёA-Za-z])/,
   /^кг(?![А-Яа-яЁёA-Za-z])/,
+  /^лет(?![А-Яа-яЁёA-Za-z])/,
   /^сут\.?/,
   /^м(?![А-Яа-яЁёA-Za-z._^])/,
   /^%/,
@@ -160,6 +164,7 @@ type TokenKind =
   | 'caret'
   | 'sigma'
   | 'sqrt'
+  | 'cbrt'
   | 'sep'
   | 'space';
 
@@ -184,6 +189,18 @@ const PROSE_WORDS = new Set([
   'на',
   'от',
   'и',
+  'не',
+  'условие',
+  'выполняется',
+  'соблюдается',
+  'соблюдено',
+  'превышение',
+  'превышает',
+  'превышено',
+  'категория',
+  'без',
+  'оч.',
+  'т.к.',
 ]);
 
 function isWordBoundaryBefore(text: string, idx: number): boolean {
@@ -235,7 +252,7 @@ function tokenizeFormula(raw: string): MathToken[] {
       }
     }
 
-    // Символы Σ и √
+    // Символы Σ, √ и ∛
     if (ch === 'Σ' || ch === '∑') {
       tokens.push({ kind: 'sigma', value: '∑' });
       i++;
@@ -243,6 +260,11 @@ function tokenizeFormula(raw: string): MathToken[] {
     }
     if (ch === '√') {
       tokens.push({ kind: 'sqrt', value: '√' });
+      i++;
+      continue;
+    }
+    if (ch === '∛') {
+      tokens.push({ kind: 'cbrt', value: '∛' });
       i++;
       continue;
     }
@@ -413,7 +435,7 @@ class OmmlParser {
   }
 
   /** Парсинг последовательности до стоп-токена (скобки или конца потока) */
-  parseSequence(stopKinds?: Set<TokenKind>): MathComponent[] {
+  parseSequence(stopKinds?: Set<TokenKind>, compactSep = false): MathComponent[] {
     const out: MathComponent[] = [];
 
     while (this.pos < this.tokens.length) {
@@ -425,7 +447,12 @@ class OmmlParser {
       // Разделители ; и ,
       if (tok.kind === 'sep') {
         this.pos++;
-        out.push(new MathRun({ text: tok.value === ';' ? ';   ' : ',  ', normalText: true }));
+        out.push(
+          new MathRun({
+            text: tok.value === ';' ? ';   ' : compactSep ? ',' : ',  ',
+            normalText: true,
+          })
+        );
         continue;
       }
 
@@ -578,14 +605,14 @@ class OmmlParser {
 
     if (tok.kind === 'lbrace') {
       this.pos++;
-      const inner = this.parseSequence(new Set<TokenKind>(['rbrace']));
+      const inner = this.parseSequence(new Set<TokenKind>(['rbrace']), true);
       if (this.peek()?.kind === 'rbrace') this.pos++;
       return inner.length > 0 ? inner : [new MathRun('')];
     }
 
     if (tok.kind === 'lparen') {
       this.pos++;
-      const inner = this.parseSequence(new Set<TokenKind>(['rparen']));
+      const inner = this.parseSequence(new Set<TokenKind>(['rparen']), true);
       if (this.peek()?.kind === 'rparen') this.pos++;
       return inner.length > 0 ? inner : [new MathRun('')];
     }
@@ -614,18 +641,24 @@ class OmmlParser {
       return marker;
     }
 
-    if (tok.kind === 'sqrt') {
+    if (tok.kind === 'sqrt' || tok.kind === 'cbrt') {
+      const isCube = tok.kind === 'cbrt';
       this.pos++;
       this.skipSpaces();
       const next = this.peek();
+      let children: MathComponent[];
       if (next?.kind === 'lparen') {
         this.pos++;
         const inner = this.parseSequence(new Set<TokenKind>(['rparen']));
         if (this.peek()?.kind === 'rparen') this.pos++;
-        return new MathRadical({ children: inner.length > 0 ? inner : [new MathRun('')] });
+        children = inner.length > 0 ? inner : [new MathRun('')];
+      } else {
+        const arg = this.parsePrimaryWithScripts();
+        children = arg ? [arg] : [new MathRun('')];
       }
-      const arg = this.parsePrimaryWithScripts();
-      return new MathRadical({ children: arg ? [arg] : [new MathRun('')] });
+      return isCube
+        ? new MathRadical({ children, degree: [new MathRun('3')] })
+        : new MathRadical({ children });
     }
 
     if (tok.kind === 'lparen') {

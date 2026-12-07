@@ -4,9 +4,9 @@
  * Безопасный компонент отображения векторных SVG-схем и графиков с кнопками скачивания SVG/PNG
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
-import { svgStringToPngBytes } from './EcologyDiagrams';
+import { extractSvgDimensions, svgStringToPngBytes } from './EcologyDiagrams';
 
 interface SvgDiagramFrameProps {
   title: string;
@@ -17,38 +17,52 @@ interface SvgDiagramFrameProps {
   pngHeight?: number;
 }
 
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
 export const SvgDiagramFrame: React.FC<SvgDiagramFrameProps> = ({
   title,
   subtitle,
   svg,
   fileName,
-  pngWidth = 1360,
-  pngHeight = 720,
+  pngWidth,
+  pngHeight,
 }) => {
+  const [isExportingPng, setIsExportingPng] = useState(false);
+
   const dataUri = useMemo(() => {
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }, [svg]);
 
+  const naturalDims = useMemo(() => extractSvgDimensions(svg), [svg]);
+
   const handleDownloadSvg = () => {
     const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${fileName}.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(blob, `${fileName}.svg`);
   };
 
   const handleDownloadPng = async () => {
-    const bytes = await svgStringToPngBytes(svg, pngWidth / 2, pngHeight / 2);
-    if (!bytes) return;
-    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'image/png' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${fileName}.png`;
-    a.click();
-    URL.revokeObjectURL(url);
+    if (isExportingPng) return;
+    setIsExportingPng(true);
+    try {
+      const targetW = pngWidth ?? naturalDims.width;
+      const targetH = pngHeight ?? naturalDims.height;
+      const bytes = await svgStringToPngBytes(svg, targetW, targetH, 2);
+      if (!bytes) return;
+      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'image/png' });
+      triggerBlobDownload(blob, `${fileName}.png`);
+    } finally {
+      setIsExportingPng(false);
+    }
   };
 
   return (
@@ -69,11 +83,12 @@ export const SvgDiagramFrame: React.FC<SvgDiagramFrameProps> = ({
           </button>
           <button
             type="button"
+            disabled={isExportingPng}
             onClick={() => void handleDownloadPng()}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/40 text-[11px] font-medium transition cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 disabled:opacity-50 text-blue-300 border border-blue-500/40 text-[11px] font-medium transition cursor-pointer"
           >
             <Download className="w-3 h-3" />
-            <span>PNG</span>
+            <span>{isExportingPng ? 'PNG...' : 'PNG'}</span>
           </button>
         </div>
       </div>

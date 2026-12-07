@@ -81,7 +81,6 @@ export const EcologyDiagramsTab: React.FC<EcologyDiagramsTabProps> = ({
           subtitle={`г. ${calc.city.name} · Показывает, откуда дует ветер (сумма = ${calc.windRoseSum.toFixed(1)}%)`}
           svg={windOnlySvg}
           fileName={`ris1_wind_rose_${calc.city.id}`}
-          pngHeight={440}
         />
 
         <SvgDiagramFrame
@@ -89,8 +88,6 @@ export const EcologyDiagramsTab: React.FC<EcologyDiagramsTabProps> = ({
           subtitle={`Категория ${calc.section5.hazardCategory} · Базовая l₀ = ${calc.section5.l0} м · Макс. СЗЗ = ${calc.section5.szzMax.toFixed(0)} м`}
           svg={roseSzzSvg}
           fileName={`ris2_szz_contour_${calc.city.id}`}
-          pngWidth={1440}
-          pngHeight={920}
         />
 
         <SvgDiagramFrame
