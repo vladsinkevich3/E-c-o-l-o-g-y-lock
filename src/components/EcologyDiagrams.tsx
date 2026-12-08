@@ -253,14 +253,17 @@ export function generateWindRoseSzzSvg(
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
   <rect x="0" y="0" width="${w}" height="${h}" rx="10" fill="${p.bg}" stroke="${p.border}" stroke-width="1.5"/>
-  <text x="20" y="26" fill="${p.text}" font-size="13.5" font-weight="bold" font-family="Arial, sans-serif">Конфигурация СЗЗ по противоположным румбам (г. ${escapeXml(calc.city.name)}, категория ${calc.section5.hazardCategory})</text>
-  <text x="20" y="43" fill="${p.muted}" font-size="10" font-family="Arial, sans-serif">Снос факела происходит от ветра в противоположную сторону: l_расч(r) = l₀ · P(противоп. румб) / 12,5%</text>
+  <text x="20" y="26" fill="${p.text}" font-size="13.5" font-weight="bold" font-family="Arial, sans-serif">Санитарно-защитная зона: теоретическая окружность и фактический контур по розе ветров</text>
+  <text x="20" y="43" fill="${p.muted}" font-size="10" font-family="Arial, sans-serif">Теоретическая СЗЗ — окружность радиуса l₀. Фактическая СЗЗ — асимметричный контур по розе ветров переноса факела (г. ${escapeXml(calc.city.name)}, ${calc.section5.hazardCategory} кат.)</text>
 
   ${ringsSvg}
   ${spokesSvg}
 
-  <polygon points="${l0Points}" fill="${p.primary}" fill-opacity="0.07" stroke="${p.primary}" stroke-width="1.8" stroke-dasharray="6,4"/>
+  <!-- Теоретическая СЗЗ — правильная окружность радиуса l₀ -->
+  <circle cx="${cx}" cy="${cy}" r="${scaleR(calc.section5.l0).toFixed(1)}" fill="${p.primary}" fill-opacity="0.06" stroke="${p.primary}" stroke-width="2" stroke-dasharray="6,4"/>
+  <!-- Расчётная граница по румбам переноса lр -->
   <polygon points="${calcPoints}" fill="none" stroke="${p.warning}" stroke-width="1.8" stroke-dasharray="3,3"/>
+  <!-- Фактическая принятая СЗЗ (не окружность, а замкнутый контур розы ветров) -->
   <polygon points="${adoptedPoints}" fill="${p.secondary}" fill-opacity="0.18" stroke="${p.secondary}" stroke-width="2.5"/>
   <circle cx="${cx}" cy="${cy}" r="5" fill="${p.danger}"/>
   <text x="${cx + 8}" y="${cy + 4}" fill="${p.danger}" font-size="10" font-weight="bold" font-family="Arial, sans-serif">Труба</text>
@@ -274,12 +277,12 @@ export function generateWindRoseSzzSvg(
   ${tableRowsSvg}
 
   <rect x="434" y="348" width="272" height="96" rx="8" fill="${p.panel}" stroke="${p.border}" stroke-width="1"/>
-  <line x1="446" y1="366" x2="470" y2="366" stroke="${p.primary}" stroke-width="1.8" stroke-dasharray="5,3"/>
-  <text x="478" y="370" fill="${p.text}" font-size="10.5" font-family="Arial, sans-serif">Базовая СЗЗ l₀ = ${calc.section5.l0} м</text>
+  <line x1="446" y1="366" x2="470" y2="366" stroke="${p.primary}" stroke-width="2" stroke-dasharray="5,3"/>
+  <text x="478" y="370" fill="${p.text}" font-size="10" font-family="Arial, sans-serif">Теоретическая СЗЗ (окружность) l₀ = ${calc.section5.l0} м</text>
   <line x1="446" y1="386" x2="470" y2="386" stroke="${p.warning}" stroke-width="1.8" stroke-dasharray="3,3"/>
-  <text x="478" y="390" fill="${p.text}" font-size="10.5" font-family="Arial, sans-serif">Расчётная СЗЗ lр = l₀·P(противоп.)/12,5</text>
+  <text x="478" y="390" fill="${p.text}" font-size="10" font-family="Arial, sans-serif">Расчётная по розе ветров lр = l₀·P(противоп.)/12,5%</text>
   <line x1="446" y1="406" x2="470" y2="406" stroke="${p.secondary}" stroke-width="2.5"/>
-  <text x="478" y="410" fill="${p.text}" font-size="10.5" font-weight="bold" font-family="Arial, sans-serif">Принятая lприн = max(l₀; lр), макс. ${calc.section5.szzMax.toFixed(0)} м</text>
+  <text x="478" y="410" fill="${p.text}" font-size="10" font-weight="bold" font-family="Arial, sans-serif">Фактическая СЗЗ (контур) lприн, max ${calc.section5.szzMax.toFixed(0)} м</text>
   <text x="446" y="431" fill="${p.danger}" font-size="10" font-weight="bold" font-family="Arial, sans-serif">Ветер ${escapeXml(maxSzzItem.windSourceLabel)} (${maxSzzItem.P_percent.toFixed(1)}%) → отложено на ${escapeXml(maxSzzItem.label)}: ${maxSzzItem.l_adopted.toFixed(0)} м</text>
 </svg>`;
 }
@@ -917,7 +920,17 @@ export function generateA3CourseworkSheetSvg(
   const stH = 176; // до 1168
   const shortStudent = abbreviateFio(cipher.studentName, 'Синькевич В.А.');
   const shortReviewer = abbreviateFio(cipher.reviewerName, 'Золотарева И.М.');
+  const shortTechReviewer = abbreviateFio(cipher.techReviewerName, 'Золотарева И.М.');
+  const shortNormReviewer = abbreviateFio(cipher.normReviewerName, 'Хрусталёв Б.М.');
+  const shortApprover = abbreviateFio(cipher.approverName, 'Кувшинов Ю.Я.');
+  const stampDate = escapeXml(cipher.stampDate || '2026');
   const groupCode = escapeXml(cipher.groupName || '11004224');
+  const letterCode = escapeXml(cipher.letterCode || 'У');
+  const sheetNumber = escapeXml(cipher.sheetNumber || 'Лист 1');
+  const sheetCount = escapeXml(cipher.sheetCount || 'Листов 1');
+  const docTitle = escapeXml(cipher.documentTitle || 'Курсовая работа');
+  const deptName = escapeXml(cipher.departmentName || 'БНТУ ФЭС');
+  const cipherCode = escapeXml(cipher.taskCipherCode || 'БНТУ.ФЭС.ИЭ.2026.01');
   const studentFontSize = shortStudent.length > 16 ? 8.5 : 9.5;
   const reviewerFontSize = shortReviewer.length > 16 ? 8.5 : 9.5;
   const cityTitleStr = `(г. ${city.name})`;
@@ -986,10 +999,10 @@ export function generateA3CourseworkSheetSvg(
   <text x="484" y="189" fill="#000000" font-size="13" font-style="italic" font-family="${fontMain}">Роза ветров</text>
 
   <polyline points="${(szzCx + (szzOuterPts[2].x - szzCx) * 0.9).toFixed(1)},${(szzCy - 45).toFixed(1)} 670,255 785,255" fill="none" stroke="#000000" stroke-width="1"/>
-  <text x="676" y="249" fill="#000000" font-size="13" font-style="italic" font-family="${fontMain}">Фактическая СЗЗ</text>
+  <text x="676" y="249" fill="#000000" font-size="13" font-style="italic" font-family="${fontMain}">Фактическая СЗЗ (по розе ветров)</text>
 
   <polyline points="${(szzCx + rL0 * 0.72).toFixed(1)},${(szzCy + rL0 * 0.68).toFixed(1)} 685,485 815,485" fill="none" stroke="#000000" stroke-width="1"/>
-  <text x="691" y="479" fill="#000000" font-size="13" font-style="italic" font-family="${fontMain}">Теоретическая СЗЗ</text>
+  <text x="691" y="479" fill="#000000" font-size="13" font-style="italic" font-family="${fontMain}">Теоретическая СЗЗ (окружность l₀ = ${section5.l0} м)</text>
 
   <!-- ==================== 2. СХЕМА МАТЕРИАЛЬНОГО БАЛАНСА КОТЕЛЬНОЙ ==================== -->
   <text x="1255" y="62" text-anchor="middle" fill="#000000" font-size="22" font-style="italic" font-family="${fontMain}">Схема материального баланса котельной</text>
@@ -1128,11 +1141,23 @@ export function generateA3CourseworkSheetSvg(
 
     <text x="${stX + 4}" y="${stY + 75}">Разраб.</text>
     <text x="${stX + 58}" y="${stY + 75}" font-size="${studentFontSize}">${escapeXml(shortStudent)}</text>
+    <text x="${stX + 192}" y="${stY + 75}" text-anchor="middle" font-size="8">${stampDate}</text>
+
     <text x="${stX + 4}" y="${stY + 91}">Пров.</text>
     <text x="${stX + 58}" y="${stY + 91}" font-size="${reviewerFontSize}">${escapeXml(shortReviewer)}</text>
+    <text x="${stX + 192}" y="${stY + 91}" text-anchor="middle" font-size="8">${stampDate}</text>
+
     <text x="${stX + 4}" y="${stY + 107}">Т. контр.</text>
+    <text x="${stX + 58}" y="${stY + 107}" font-size="8.5">${escapeXml(shortTechReviewer)}</text>
+    <text x="${stX + 192}" y="${stY + 107}" text-anchor="middle" font-size="8">${stampDate}</text>
+
     <text x="${stX + 4}" y="${stY + 139}">Н. контр.</text>
+    <text x="${stX + 58}" y="${stY + 139}" font-size="8.5">${escapeXml(shortNormReviewer)}</text>
+    <text x="${stX + 192}" y="${stY + 139}" text-anchor="middle" font-size="8">${stampDate}</text>
+
     <text x="${stX + 4}" y="${stY + 155}">Утв.</text>
+    <text x="${stX + 58}" y="${stY + 155}" font-size="8.5">${escapeXml(shortApprover)}</text>
+    <text x="${stX + 192}" y="${stY + 155}" text-anchor="middle" font-size="8">${stampDate}</text>
   </g>
 
   <!-- Правая часть штампа (208..592 = 384px = 120мм × 3.2) -->
@@ -1146,8 +1171,8 @@ export function generateA3CourseworkSheetSvg(
   <line x1="${stX + 534}" y1="${stY + 45}" x2="${stX + 534}" y2="${stY + 101}" stroke="#000000" stroke-width="1"/>
   <line x1="${stX + 507}" y1="${stY + 101}" x2="${stX + 507}" y2="${stY + 128}" stroke="#000000" stroke-width="1"/>
 
-  <text x="${stX + 400}" y="${stY + 29}" text-anchor="middle" fill="#000000" font-size="18" font-style="italic" font-weight="600" font-family="${fontMain}">Курсовая работа</text>
-  <text x="${stX + 320}" y="${stY + 64}" text-anchor="middle" fill="#000000" font-size="11.5" font-style="italic" font-weight="600" font-family="${fontMain}">Экологическое обоснование</text>
+  <text x="${stX + 400}" y="${stY + 29}" text-anchor="middle" fill="#000000" font-size="16" font-style="italic" font-weight="600" font-family="${fontMain}">${cipherCode}</text>
+  <text x="${stX + 320}" y="${stY + 64}" text-anchor="middle" fill="#000000" font-size="11.5" font-style="italic" font-weight="600" font-family="${fontMain}">${docTitle}</text>
   <text x="${stX + 320}" y="${stY + 80}" text-anchor="middle" fill="#000000" font-size="11.5" font-style="italic" font-weight="600" font-family="${fontMain}">проектируемого</text>
   <text x="${stX + 320}" y="${stY + 96}" text-anchor="middle" fill="#000000" font-size="11.5" font-style="italic" font-weight="600" font-family="${fontMain}">промышленного объекта</text>
   <text x="${stX + 320}" y="${stY + 113}" text-anchor="middle" fill="#000000" font-size="${cityTitleFontSize}" font-style="italic" font-weight="600" font-family="${fontMain}">${escapeXml(cityTitleStr)}</text>
@@ -1156,11 +1181,11 @@ export function generateA3CourseworkSheetSvg(
     <text x="${stX + 456}" y="${stY + 58}">Лит.</text>
     <text x="${stX + 507}" y="${stY + 58}">Масса</text>
     <text x="${stX + 563}" y="${stY + 58}">Масштаб</text>
-    <text x="${stX + 456}" y="${stY + 90}" font-size="18" font-style="italic" font-weight="700">У</text>
+    <text x="${stX + 456}" y="${stY + 90}" font-size="18" font-style="italic" font-weight="700">${letterCode}</text>
     <text x="${stX + 507}" y="${stY + 87}" font-size="11">—</text>
     <text x="${stX + 563}" y="${stY + 87}" font-size="11">1:1</text>
-    <text x="${stX + 469.5}" y="${stY + 119}" font-size="10.5">Лист 1</text>
-    <text x="${stX + 549.5}" y="${stY + 119}" font-size="10.5">Листов 1</text>
+    <text x="${stX + 469.5}" y="${stY + 119}" font-size="10.5">${sheetNumber}</text>
+    <text x="${stX + 549.5}" y="${stY + 119}" font-size="10.5">${sheetCount}</text>
   </g>
 
   <g font-size="8.6" fill="#000000" font-style="italic" font-family="${fontMain}">
@@ -1169,7 +1194,8 @@ export function generateA3CourseworkSheetSvg(
     <text x="${stX + 214}" y="${stY + 160}">экономической эффективности, схема</text>
     <text x="${stX + 214}" y="${stY + 170.5}">рассеивания в атмосфере вредных веществ.</text>
   </g>
-  <text x="${stX + 512}" y="${stY + 158}" text-anchor="middle" fill="#000000" font-size="15.5" font-style="italic" font-weight="700" font-family="${fontMain}">Гр. ${groupCode}</text>
+  <text x="${stX + 512}" y="${stY + 149}" text-anchor="middle" fill="#000000" font-size="13.5" font-style="italic" font-weight="700" font-family="${fontMain}">${deptName}</text>
+  <text x="${stX + 512}" y="${stY + 165}" text-anchor="middle" fill="#000000" font-size="13" font-style="italic" font-weight="700" font-family="${fontMain}">Гр. ${groupCode}</text>
 </svg>`;
 }
 

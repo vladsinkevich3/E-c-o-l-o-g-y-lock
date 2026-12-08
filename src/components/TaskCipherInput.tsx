@@ -1052,14 +1052,22 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
             </h3>
             <div className="space-y-2 text-xs">
               <div>
-                <label className="text-slate-400 block mb-1">ФИО студента</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-slate-400 block">ФИО студента (Разраб.)</label>
+                  <button
+                    type="button"
+                    onClick={onOpenOverridesEditor}
+                    className="text-[10px] text-sky-400 hover:text-sky-300 underline cursor-pointer"
+                  >
+                    Все поля штампа →
+                  </button>
+                </div>
                 <input
                   type="text"
                   value={activeCipher.studentName || ''}
-                  disabled={isCipherLocked || !isCipherLicensed}
                   onChange={(e) => onUpdateStudentInfo({ studentName: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white disabled:opacity-60"
-                  placeholder="Иванов И. И."
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"
+                  placeholder="Синькевич В. А."
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -1068,9 +1076,8 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   <input
                     type="text"
                     value={activeCipher.groupName || ''}
-                    disabled={isCipherLocked || !isCipherLicensed}
                     onChange={(e) => onUpdateStudentInfo({ groupName: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono disabled:opacity-60"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
                     placeholder="11004224"
                   />
                 </div>
@@ -1079,10 +1086,9 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                   <input
                     type="text"
                     value={activeCipher.reviewerName || ''}
-                    disabled={isCipherLocked || !isCipherLicensed}
                     onChange={(e) => onUpdateStudentInfo({ reviewerName: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white disabled:opacity-60"
-                    placeholder="Хрусталёв Б. М."
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"
+                    placeholder="Золотарева И. М."
                   />
                 </div>
               </div>

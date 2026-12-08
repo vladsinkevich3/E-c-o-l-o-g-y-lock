@@ -287,12 +287,42 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
           <div className="space-y-1">
             <label className="text-slate-400 block">Валюта</label>
             <select
-              value={activeEconOv.currencyUnit ?? 'u.e.'}
-              onChange={(e) => patchEcon({ currencyUnit: e.target.value as 'u.e.' | 'BYN' })}
-              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white"
+              value={activeEconOv.currencyUnit ?? 'BYN'}
+              onChange={(e) => {
+                const nextUnit = e.target.value as 'u.e.' | 'BYN';
+                const rate = activeEconOv.bynRate ?? 3.25;
+                if (nextUnit === 'BYN') {
+                  const curGamma = activeEconOv.gamma ?? 2.4;
+                  const nextGamma = curGamma === 2.4 ? 7.80 : Math.round(curGamma * rate * 100) / 100;
+                  const curElec = activeEconOv.electricityPrice ?? 0.08;
+                  const nextElec = curElec === 0.08 ? 0.26 : Math.round(curElec * rate * 1000) / 1000;
+                  const curCap = activeEconOv.collectorCapitalCost ?? collector.capitalCost;
+                  const nextCap = curCap <= 2000 ? Math.round(curCap * rate) : curCap;
+                  patchEcon({
+                    currencyUnit: 'BYN',
+                    gamma: nextGamma,
+                    electricityPrice: nextElec,
+                    collectorCapitalCost: nextCap,
+                  });
+                } else {
+                  const curGamma = activeEconOv.gamma ?? 7.80;
+                  const nextGamma = curGamma === 7.80 ? 2.4 : Math.round((curGamma / rate) * 100) / 100;
+                  const curElec = activeEconOv.electricityPrice ?? 0.26;
+                  const nextElec = curElec === 0.26 ? 0.08 : Math.round((curElec / rate) * 1000) / 1000;
+                  const curCap = activeEconOv.collectorCapitalCost ?? collector.capitalCost;
+                  const nextCap = curCap > 2000 ? Math.round(curCap / rate) : curCap;
+                  patchEcon({
+                    currencyUnit: 'u.e.',
+                    gamma: nextGamma,
+                    electricityPrice: nextElec,
+                    collectorCapitalCost: nextCap,
+                  });
+                }
+              }}
+              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-medium"
             >
-              <option value="u.e.">у.е.</option>
-              <option value="BYN">BYN</option>
+              <option value="BYN">BYN (бел. рубли)</option>
+              <option value="u.e.">у.е. (условные ед.)</option>
             </select>
           </div>
 
