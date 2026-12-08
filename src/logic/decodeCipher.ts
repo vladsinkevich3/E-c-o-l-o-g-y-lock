@@ -22,14 +22,13 @@ import {
 
 export interface EcologyEconomicsOverrides {
   currencyUnit?: 'u.e.' | 'BYN'; // Единицы измерения экономики: 'BYN' или 'у.е.'
-  bynRate?: number; // Коэффициент пересчёта руб./у.е. (по умолч. 3.25)
-  gamma?: number; // Удельный экономический ущерб γ, у.е./усл.т или руб./усл.т
+  gamma?: number; // Удельный экономический ущерб γ, у.е./усл.т (по умолч. 2.4)
   delta?: number; // Коэффициент относительной опасности территории δ (табл. 6.17, по умолч. 0.4)
   zoneId?: string;
   fSolid?: number; // Коэффициент характера рассеяния для твёрдых частиц fтв (при ручной переопр.)
   fGas?: number; // Коэффициент характера рассеяния для газов fгаз (при ручной переопр.)
   fDamageOverride?: number; // Ручное переопределение поправки f_ущ = 100 / (100 + φ·H)
-  electricityPrice?: number; // Тариф на электроэнергию Сэ, у.е./(кВт·ч) или руб./(кВт·ч)
+  electricityPrice?: number; // Тариф на электроэнергию Сэ, у.е./(кВт·ч) (по умолч. 0.08)
   kFanReserve?: number; // Коэффициент запаса по мощности вентилятора k (по умолч. 1.2)
   amortizationRate?: number; // Норма амортизации αа (по умолч. 0.027)
   repairRate?: number; // Норма на текущий ремонт αр (по умолч. 0.0333)
@@ -38,7 +37,7 @@ export interface EcologyEconomicsOverrides {
   collectorEtaAsh?: number; // Переопределение ηз
   collectorEtaSO2?: number; // Переопределение η''SO2
   collectorDeltaP?: number; // Переопределение ΔP, Па
-  collectorCapitalCost?: number; // Переопределение Зкап, у.е. или руб.
+  collectorCapitalCost?: number; // Переопределение Зкап, у.е.
   taxRates?: Partial<Record<PollutantStandard['id'], number>>;
   aggressivenessAi?: Partial<Record<PollutantStandard['id'], number>>;
 }
@@ -113,15 +112,6 @@ export interface DecodedCipher {
   reviewerName?: string;
   academicYear?: string;
   taskCipherCode?: string;
-  techReviewerName?: string; // Т. контр.
-  normReviewerName?: string; // Н. контр.
-  approverName?: string; // Утв.
-  letterCode?: string; // Лит. (напр. 'У')
-  sheetNumber?: string; // Лист (напр. 'Лист 1')
-  sheetCount?: string; // Листов (напр. 'Листов 1')
-  documentTitle?: string; // Наименование чертежа / темы
-  departmentName?: string; // Кафедра / организация (напр. 'БНТУ ФЭС')
-  stampDate?: string; // Дата в штампе (напр. '2026')
   overrides?: CalculationOverrides;
 }
 
@@ -141,15 +131,6 @@ export const KHABAROVSK_DM_CIPHER: DecodedCipher = {
   reviewerName: 'Золотарева Ирина Михайловна',
   academicYear: '2026',
   taskCipherCode: 'БНТУ.ФЭС.ИЭ.2026.01',
-  techReviewerName: 'Золотарева И. М.',
-  normReviewerName: 'Хрусталёв Б. М.',
-  approverName: 'Кувшинов Ю. Я.',
-  letterCode: 'У',
-  sheetNumber: 'Лист 1',
-  sheetCount: 'Листов 1',
-  documentTitle: 'Курсовая работа',
-  departmentName: 'БНТУ ФЭС',
-  stampDate: '2026',
   overrides: {
     fuelAnnual: 1540,
     operatingHours: 1600,
@@ -162,18 +143,15 @@ export const KHABAROVSK_DM_CIPHER: DecodedCipher = {
     windSpeedMode: 'u_m',
     backgroundFraction: 0.10,
     economicsOverrides: {
-      currencyUnit: 'BYN',
-      bynRate: 3.25,
-      gamma: 7.80,
+      gamma: 2.4,
       delta: 0.4,
       zoneId: 'rural',
-      electricityPrice: 0.26,
+      electricityPrice: 0.08,
       kFanReserve: 1.2,
       amortizationRate: 0.027,
       repairRate: 0.0333,
       normEfficiency: 0.12,
       penaltyMultiplier: 15,
-      collectorCapitalCost: 5525,
     },
   },
 };

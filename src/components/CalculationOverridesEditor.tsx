@@ -80,10 +80,7 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
     'economicsOverrides',
   ]);
   const isActiveTabLocked =
-    activeTab !== 'economics' &&
-    activeTab !== 'fuel' &&
-    activeTab !== 'stamp' &&
-    isMainTabsLocked;
+    activeTab !== 'economics' && activeTab !== 'fuel' && isMainTabsLocked;
 
   const ov = cipher.overrides || {};
   const econ = ov.economicsOverrides || {};
@@ -937,153 +934,58 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
           {/* TAB 6: Штамп и титул */}
           {activeTab === 'stamp' && (
             <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-4">
+              <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
                 <div className="font-bold text-slate-200">
-                  Реквизиты штампа ГОСТ 2.104 и титульного листа (доступны всегда, не блокируются)
+                  Реквизиты штампа чертежа и титульного листа (доступны всегда, не блокируются)
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="text-slate-400 block">Разраб. (ФИО студента):</label>
+                    <label className="text-[11px] text-slate-400 block">ФИО студента:</label>
                     <input
                       type="text"
                       value={cipher.studentName ?? ''}
                       onChange={(e) => updateDirectCipherField('studentName', e.target.value)}
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
-                      placeholder="Синькевич В. А."
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-slate-400 block">Пров. (Руководитель):</label>
+                    <label className="text-[11px] text-slate-400 block">Учебная группа:</label>
+                    <input
+                      type="text"
+                      value={cipher.groupName ?? ''}
+                      onChange={(e) => updateDirectCipherField('groupName', e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-slate-400 block">Преподаватель / Руководитель:</label>
                     <input
                       type="text"
                       value={cipher.reviewerName ?? ''}
                       onChange={(e) => updateDirectCipherField('reviewerName', e.target.value)}
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
-                      placeholder="Золотарева И. М."
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-slate-400 block">Т. контр. (техконтроль):</label>
-                    <input
-                      type="text"
-                      value={cipher.techReviewerName ?? ''}
-                      onChange={(e) => updateDirectCipherField('techReviewerName', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
-                      placeholder="Золотарева И. М."
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-slate-400 block">Н. контр. (нормоконтроль):</label>
-                    <input
-                      type="text"
-                      value={cipher.normReviewerName ?? ''}
-                      onChange={(e) => updateDirectCipherField('normReviewerName', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
-                      placeholder="Хрусталёв Б. М."
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-slate-400 block">Утв. (утвердил):</label>
-                    <input
-                      type="text"
-                      value={cipher.approverName ?? ''}
-                      onChange={(e) => updateDirectCipherField('approverName', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
-                      placeholder="Кувшинов Ю. Я."
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-slate-400 block">Учебная группа:</label>
-                    <input
-                      type="text"
-                      value={cipher.groupName ?? ''}
-                      onChange={(e) => updateDirectCipherField('groupName', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
-                      placeholder="11004224"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-slate-400 block">Обозначение документа (шифр):</label>
-                    <input
-                      type="text"
-                      value={cipher.taskCipherCode ?? ''}
-                      onChange={(e) => updateDirectCipherField('taskCipherCode', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
-                      placeholder="БНТУ.ФЭС.ИЭ.2026.01"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-slate-400 block">Наименование работы / темы:</label>
-                    <input
-                      type="text"
-                      value={cipher.documentTitle ?? ''}
-                      onChange={(e) => updateDirectCipherField('documentTitle', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
-                      placeholder="Курсовая работа"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-slate-400 block">Организация / Кафедра:</label>
-                    <input
-                      type="text"
-                      value={cipher.departmentName ?? ''}
-                      onChange={(e) => updateDirectCipherField('departmentName', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
-                      placeholder="БНТУ ФЭС"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-slate-400 block">Дата в штампе (год):</label>
-                    <input
-                      type="text"
-                      value={cipher.stampDate ?? ''}
-                      onChange={(e) => updateDirectCipherField('stampDate', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
-                      placeholder="2026"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-slate-400 block">Литера (Лит.):</label>
-                    <input
-                      type="text"
-                      value={cipher.letterCode ?? ''}
-                      onChange={(e) => updateDirectCipherField('letterCode', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
-                      placeholder="У"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-slate-400 block">Лист чертежа:</label>
-                    <input
-                      type="text"
-                      value={cipher.sheetNumber ?? ''}
-                      onChange={(e) => updateDirectCipherField('sheetNumber', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
-                      placeholder="Лист 1"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-slate-400 block">Всего листов:</label>
-                    <input
-                      type="text"
-                      value={cipher.sheetCount ?? ''}
-                      onChange={(e) => updateDirectCipherField('sheetCount', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
-                      placeholder="Листов 1"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-slate-400 block">Учебный год:</label>
+                    <label className="text-[11px] text-slate-400 block">Учебный год:</label>
                     <input
                       type="text"
                       value={cipher.academicYear ?? ''}
                       onChange={(e) => updateDirectCipherField('academicYear', e.target.value)}
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
-                      placeholder="2026"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-slate-400 block">Тип объекта:</label>
+                    <label className="text-[11px] text-slate-400 block">Шифр задания (код):</label>
+                    <input
+                      type="text"
+                      value={cipher.taskCipherCode ?? ''}
+                      onChange={(e) => updateDirectCipherField('taskCipherCode', e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-slate-400 block">Тип объекта:</label>
                     <select
                       value={cipher.buildingType ?? 'Котельная'}
                       onChange={(e) => updateDirectCipherField('buildingType', e.target.value)}

@@ -414,11 +414,6 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
 
   const baseCollector =
     COLLECTORS_CATALOG[cipher.basementCode] ?? COLLECTORS_CATALOG[DEFAULT_COLLECTOR_ID];
-  const isByn = (econOv.currencyUnit ?? 'BYN') === 'BYN';
-  const bynRate = econOv.bynRate ?? 3.25;
-  const defaultCollectorCap = isByn
-    ? Math.round(baseCollector.capitalCost * bynRate)
-    : baseCollector.capitalCost;
   const collector: AshCollectorSpec = {
     ...baseCollector,
     etaAsh: ov.collectorEtaAsh ?? econOv.collectorEtaAsh ?? baseCollector.etaAsh,
@@ -426,7 +421,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
       ov.collectorEtaSO2 ?? econOv.collectorEtaSO2 ?? baseCollector.etaSO2_collector,
     deltaP: econOv.collectorDeltaP ?? ov.collectorDeltaP ?? baseCollector.deltaP,
     capitalCost:
-      econOv.collectorCapitalCost ?? ov.collectorCapitalCost ?? defaultCollectorCap,
+      econOv.collectorCapitalCost ?? ov.collectorCapitalCost ?? baseCollector.capitalCost,
   };
 
   // 3. Объектные параметры
@@ -829,14 +824,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
   }
 
   // ==================== РАЗДЕЛ 6: ЭКОНОМИЧЕСКИЙ УЩЕРБ ====================
-  const defaultGamma = roundTo(2.4 * bynRate, 2); // 7.80 руб./усл.т в BYN
-  let gamma = econOv.gamma ?? (isByn ? defaultGamma : 2.4);
-  if (isByn && econOv.gamma === 2.4) {
-    gamma = defaultGamma;
-  } else if (!isByn && econOv.gamma === 7.8) {
-    gamma = 2.4;
-  }
-
+  const gamma = econOv.gamma ?? 2.4;
   const delta = econOv.delta ?? 0.4;
   const zonePreset =
     TERRITORY_ZONES.find((z) => z.id === econOv.zoneId) ??
@@ -852,8 +840,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
   const econRows: EconomicPollutantRow[] = pollutants.map((p) => {
     const std = POLLUTANTS_STANDARDS[p.id];
     const Ai = econOv.aggressivenessAi?.[p.id] ?? std.Ai;
-    const defaultTaxRate = isByn ? std.taxRate : roundTo(std.taxRate / bynRate, 2);
-    const taxRate = econOv.taxRates?.[p.id] ?? defaultTaxRate;
+    const taxRate = econOv.taxRates?.[p.id] ?? std.taxRate;
     const isSolid = p.id === 'ash' || p.id === 'v2o5';
     const f_dispersal = isSolid ? fSolid : fGas;
 
@@ -908,13 +895,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
   const totalReducedMass_actual = econRows.reduce((s, r) => s + r.M_reduced_actual, 0);
 
   // ==================== РАЗДЕЛ 7: ЭКОНОМИЧЕСКАЯ ЭФФЕКТИВНОСТЬ ====================
-  const defaultElecPrice = roundTo(0.08 * bynRate, 3); // 0.260 руб./(кВт·ч)
-  let electricityPrice = econOv.electricityPrice ?? (isByn ? defaultElecPrice : 0.08);
-  if (isByn && econOv.electricityPrice === 0.08) {
-    electricityPrice = defaultElecPrice;
-  } else if (!isByn && econOv.electricityPrice === 0.26) {
-    electricityPrice = 0.08;
-  }
+  const electricityPrice = econOv.electricityPrice ?? 0.08;
   const kFanReserve = econOv.kFanReserve ?? 1.2;
   const amortizationRate = econOv.amortizationRate ?? 0.027;
   const repairRate = econOv.repairRate ?? 0.0333;
@@ -1034,7 +1015,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
     fuel,
     furnace,
     collector,
-    currencyUnit: econOv.currencyUnit ?? 'BYN',
+    currencyUnit: econOv.currencyUnit ?? 'u.e.',
     inputs: {
       fuelAnnual,
       operatingHours,

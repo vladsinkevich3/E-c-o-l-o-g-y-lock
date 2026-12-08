@@ -799,8 +799,19 @@ export default function App() {
     showToast('Нерассчитанные правки варианта отменены.');
   };
 
-  const handleUpdateStudentInfo = (patch: Partial<DecodedCipher>) => {
-    // Реквизиты штампа (ФИО, группа, преподаватели, даты и шифр) не блокируются после расчёта
+  const handleUpdateStudentInfo = (patch: {
+    studentName?: string;
+    groupName?: string;
+    reviewerName?: string;
+  }) => {
+    if (!effectiveCipherLicensed) {
+      requireCipherLicense('Для изменения данных студента активируйте ключ варианта.');
+      return;
+    }
+    if (!isUnrestricted && isCipherLocked) {
+      showToast('Данные варианта и титульного листа зафиксированы после расчёта.');
+      return;
+    }
     setDraftCipher((prev) => ({ ...prev, ...patch }));
     setCipher((prev) => ({ ...prev, ...patch }));
   };
@@ -1649,32 +1660,13 @@ export default function App() {
           const econOverrides = extractEconomicsOverrides(updated.overrides);
           const nextOv = mergeEconomicsOverrides(baseOverrides, econOverrides);
 
-          const stampFields: Partial<DecodedCipher> = {
-            studentName: updated.studentName,
-            groupName: updated.groupName,
-            reviewerName: updated.reviewerName,
-            techReviewerName: updated.techReviewerName,
-            normReviewerName: updated.normReviewerName,
-            approverName: updated.approverName,
-            letterCode: updated.letterCode,
-            sheetNumber: updated.sheetNumber,
-            sheetCount: updated.sheetCount,
-            documentTitle: updated.documentTitle,
-            departmentName: updated.departmentName,
-            stampDate: updated.stampDate,
-            taskCipherCode: updated.taskCipherCode,
-            academicYear: updated.academicYear,
-          };
-
           const safeBase: DecodedCipher = isCipherLocked
             ? {
                 ...cipher,
-                ...stampFields,
                 overrides: nextOv,
               }
             : {
                 ...updated,
-                ...stampFields,
                 buildingType: cipher.buildingType,
                 overrides: nextOv,
               };
@@ -1692,7 +1684,7 @@ export default function App() {
                 )
               : mergeEconomicsOverrides(updated.overrides, econOverrides);
             const nextDraft: DecodedCipher = {
-              ...(isCipherLocked ? { ...prev, ...stampFields } : safeCipher),
+              ...(isCipherLocked ? prev : safeCipher),
               overrides: nextDraftOv,
             };
             nextDraft.rawCipher = formatCipherString(nextDraft) || nextDraft.rawCipher;
