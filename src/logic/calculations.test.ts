@@ -780,3 +780,40 @@ test('Очистка Tailwind v4 CSS для PDF-экспорта: вложенн
   assert.ok(cleanCss.includes('rgba(235, 245, 250, 1)'));
 });
 
+test('КПД золоуловителя (ηз) в шифре: форматирование, парсинг и приоритет в расчёте', () => {
+  const defaultFormatted = formatCipherString(KHABAROVSK_DM_CIPHER);
+  assert.ok(defaultFormatted.includes('η0.78'), `Ожидалось η0.78 в шифре: ${defaultFormatted}`);
+
+  const customCipher = {
+    ...KHABAROVSK_DM_CIPHER,
+    overrides: {
+      ...KHABAROVSK_DM_CIPHER.overrides,
+      collectorEtaAsh: 0.915,
+    },
+  };
+  const customFormatted = formatCipherString(customCipher);
+  assert.ok(customFormatted.includes('η0.915'), `Ожидалось η0.915 в шифре: ${customFormatted}`);
+
+  const p1 = parseTaskCipher('Котельная – ХАБ – ДМ – ТПР – ЦН15 – η0.85 – B1540 – T1600-H27');
+  assert.equal(p1.overrides?.collectorEtaAsh, 0.85);
+
+  const p2 = parseTaskCipher('Котельная – МНСК – ДМ – ТПР – ЦН15(ηз=88%) – B1540 – T1600-H27');
+  assert.equal(p2.overrides?.collectorEtaAsh, 0.88);
+
+  const p3 = parseTaskCipher('Котельная – ХАБ – ДМ – ТПР – БЦ – КПД=0.92 – B1540 – T1600-H27');
+  assert.equal(p3.overrides?.collectorEtaAsh, 0.92);
+
+  // ov.collectorEtaAsh имеет приоритет над устаревшим economicsOverrides.collectorEtaAsh
+  const calcPriority = calculateCoursework({
+    ...KHABAROVSK_DM_CIPHER,
+    overrides: {
+      ...KHABAROVSK_DM_CIPHER.overrides,
+      collectorEtaAsh: 0.91,
+      economicsOverrides: {
+        ...KHABAROVSK_DM_CIPHER.overrides?.economicsOverrides,
+        collectorEtaAsh: 0.65,
+      },
+    },
+  });
+  assert.equal(calcPriority.collector.etaAsh, 0.91);
+});

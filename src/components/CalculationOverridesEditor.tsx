@@ -63,8 +63,23 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
   if (!isOpen) return null;
 
   const isMainTabsLocked = !isAdminMode && isCipherLocked;
-  const isEconTabLocked = !isAdminMode && isBasementLocked;
-  const isActiveTabLocked = activeTab === 'economics' ? isEconTabLocked : isMainTabsLocked;
+  const UNBLOCKED_OVERRIDE_KEYS = new Set<string>([
+    'furnaceF',
+    'furnaceAlpha',
+    'furnaceQ3',
+    'furnaceQ4',
+    'furnaceR',
+    'furnaceEtaSO2',
+    'furnaceBeta',
+    'kNo2Override',
+    'collectorEtaAsh',
+    'collectorEtaSO2',
+    'collectorDeltaP',
+    'collectorCapitalCost',
+    'economicsOverrides',
+  ]);
+  const isActiveTabLocked =
+    activeTab !== 'economics' && activeTab !== 'fuel' && isMainTabsLocked;
 
   const ov = cipher.overrides || {};
   const econ = ov.economicsOverrides || {};
@@ -72,7 +87,7 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
 
   const updateOverrideFields = (patch: Partial<CalculationOverrides>) => {
     const entries = Object.entries(patch).filter(([k]) => {
-      if (k === 'economicsOverrides') return !isEconTabLocked;
+      if (UNBLOCKED_OVERRIDE_KEYS.has(k)) return true;
       return !isMainTabsLocked;
     });
     if (entries.length === 0) return;
@@ -83,6 +98,24 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
         delete next[k];
       } else {
         next[k] = val;
+      }
+      if (k === 'collectorDeltaP' && next.economicsOverrides) {
+        const nextEcon = { ...(next.economicsOverrides as EcologyEconomicsOverrides) };
+        delete nextEcon.collectorDeltaP;
+        if (Object.keys(nextEcon).length > 0) {
+          next.economicsOverrides = nextEcon;
+        } else {
+          delete next.economicsOverrides;
+        }
+      }
+      if (k === 'collectorCapitalCost' && next.economicsOverrides) {
+        const nextEcon = { ...(next.economicsOverrides as EcologyEconomicsOverrides) };
+        delete nextEcon.collectorCapitalCost;
+        if (Object.keys(nextEcon).length > 0) {
+          next.economicsOverrides = nextEcon;
+        } else {
+          delete next.economicsOverrides;
+        }
       }
     }
     onUpdateCipher({
@@ -102,7 +135,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
     field: K,
     val: EcologyEconomicsOverrides[K] | undefined
   ) => {
-    if (isEconTabLocked) return;
     const nextEcon: Record<string, unknown> = { ...econ };
     if (val === undefined || val === null || (typeof val === 'number' && Number.isNaN(val))) {
       delete nextEcon[field];
@@ -128,9 +160,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
         controlPointX: ov.controlPointX,
         controlPointY: ov.controlPointY,
         controlPointDirection: ov.controlPointDirection,
-        ...(isEconTabLocked && ov.economicsOverrides
-          ? { economicsOverrides: ov.economicsOverrides }
-          : {}),
       },
     });
   };
@@ -237,9 +266,15 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
             <div className="p-3 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-200 flex items-center gap-2 text-xs">
               <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
               <span>
-                {activeTab === 'economics'
-                  ? 'Параметры разделов 6–7 (экономика) зафиксированы после расчёта и доступны только для просмотра.'
-                  : 'Параметры разделов 1–5 зафиксированы после расчёта и доступны только для просмотра.'}
+                Параметры варианта зафиксированы после расчёта и доступны только для просмотра.
+              </span>
+            </div>
+          )}
+          {activeTab === 'fuel' && isMainTabsLocked && (
+            <div className="p-3 rounded-xl bg-sky-950/40 border border-sky-500/30 text-sky-200 flex items-center gap-2 text-xs">
+              <AlertCircle className="w-4 h-4 shrink-0 text-sky-400" />
+              <span>
+                Состав топлива зафиксирован за ключом; блоки «Параметры топки» и «Золоуловитель» открыты для редактирования.
               </span>
             </div>
           )}
@@ -560,7 +595,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                       <label className="text-[11px] text-slate-400 block">{label}:</label>
                       <NumericInput
                         allowEmpty
-                        disabled={isMainTabsLocked}
                         min={min}
                         max={max}
                         value={ov[key] ?? val}
@@ -581,7 +615,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                     <label className="text-[11px] text-slate-400 block">КПД по золе ηз (0..0.999):</label>
                     <NumericInput
                       allowEmpty
-                      disabled={isMainTabsLocked}
                       min={0}
                       max={0.999}
                       value={ov.collectorEtaAsh ?? calc.collector.etaAsh}
@@ -593,7 +626,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                     <label className="text-[11px] text-slate-400 block">Улавливание SO₂ η'' (0..0.9):</label>
                     <NumericInput
                       allowEmpty
-                      disabled={isMainTabsLocked}
                       min={0}
                       max={0.9}
                       value={ov.collectorEtaSO2 ?? calc.collector.etaSO2_collector}
@@ -605,7 +637,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                     <label className="text-[11px] text-slate-400 block">Гидросопротивление ΔP, Па:</label>
                     <NumericInput
                       allowEmpty
-                      disabled={isMainTabsLocked}
                       min={0}
                       max={5000}
                       value={ov.collectorDeltaP ?? calc.collector.deltaP}
@@ -617,7 +648,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                     <label className="text-[11px] text-slate-400 block">Капитальные затраты Зкап, у.е.:</label>
                     <NumericInput
                       allowEmpty
-                      disabled={isMainTabsLocked}
                       min={0}
                       max={1000000}
                       value={ov.collectorCapitalCost ?? calc.collector.capitalCost}
@@ -734,7 +764,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <label className="text-[11px] text-slate-400 block">Удельный ущерб γ, у.е./усл.т:</label>
                   <NumericInput
                     allowEmpty
-                    disabled={isEconTabLocked}
                     min={0.1}
                     max={100}
                     value={econ.gamma ?? calc.section6.gamma}
@@ -745,10 +774,8 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                 <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
                   <label className="text-[11px] text-slate-400 block">Тип территории (δ, табл. 6.17):</label>
                   <select
-                    disabled={isEconTabLocked}
                     value={econ.zoneId ?? 'rural'}
                     onChange={(e) => {
-                      if (isEconTabLocked) return;
                       const z = TERRITORY_ZONES.find((item) => item.id === e.target.value);
                       updateOverrideField('economicsOverrides', {
                         ...econ,
@@ -756,7 +783,7 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                         delta: z?.delta ?? econ.delta,
                       });
                     }}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white disabled:opacity-60"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
                   >
                     {TERRITORY_ZONES.map((z) => (
                       <option key={z.id} value={z.id}>
@@ -769,7 +796,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <label className="text-[11px] text-slate-400 block">Опасность δ (ручное):</label>
                   <NumericInput
                     allowEmpty
-                    disabled={isEconTabLocked}
                     min={0.1}
                     max={20}
                     value={econ.delta ?? calc.section6.delta}
@@ -781,7 +807,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <label className="text-[11px] text-slate-400 block">Кратность штрафа (&gt; НДВ):</label>
                   <NumericInput
                     allowEmpty
-                    disabled={isEconTabLocked}
                     min={1}
                     max={50}
                     value={econ.penaltyMultiplier ?? calc.section6.penaltyMultiplier}
@@ -795,7 +820,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   </label>
                   <NumericInput
                     allowEmpty
-                    disabled={isEconTabLocked}
                     min={0.05}
                     max={50}
                     value={econ.fDamageOverride ?? calc.section6.fDamage}
@@ -807,7 +831,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <label className="text-[11px] text-slate-400 block">Рассеивание тв. частиц fтв:</label>
                   <NumericInput
                     allowEmpty
-                    disabled={isEconTabLocked}
                     min={0.05}
                     max={50}
                     value={econ.fSolid ?? calc.section6.fSolid}
@@ -819,7 +842,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <label className="text-[11px] text-slate-400 block">Рассеивание газов fгаз:</label>
                   <NumericInput
                     allowEmpty
-                    disabled={isEconTabLocked}
                     min={0.05}
                     max={50}
                     value={econ.fGas ?? calc.section6.fGas}
@@ -831,7 +853,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <label className="text-[11px] text-slate-400 block">Тариф Сэ, у.е./(кВт·ч):</label>
                   <NumericInput
                     allowEmpty
-                    disabled={isEconTabLocked}
                     min={0.001}
                     max={5}
                     value={econ.electricityPrice ?? calc.section7.electricityPrice}
@@ -843,7 +864,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <label className="text-[11px] text-slate-400 block">Запас вентилятора k:</label>
                   <NumericInput
                     allowEmpty
-                    disabled={isEconTabLocked}
                     min={1}
                     max={3}
                     value={econ.kFanReserve ?? calc.section7.kFanReserve}
@@ -855,7 +875,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <label className="text-[11px] text-slate-400 block">Амортизация αа:</label>
                   <NumericInput
                     allowEmpty
-                    disabled={isEconTabLocked}
                     min={0}
                     max={1}
                     value={econ.amortizationRate ?? calc.section7.amortizationRate}
@@ -867,7 +886,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <label className="text-[11px] text-slate-400 block">Текущий ремонт αр:</label>
                   <NumericInput
                     allowEmpty
-                    disabled={isEconTabLocked}
                     min={0}
                     max={1}
                     value={econ.repairRate ?? calc.section7.repairRate}
@@ -879,7 +897,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <label className="text-[11px] text-slate-400 block">Коэфф. эффективности kн:</label>
                   <NumericInput
                     allowEmpty
-                    disabled={isEconTabLocked}
                     min={0.01}
                     max={1}
                     value={econ.normEfficiency ?? calc.section7.normEfficiency}

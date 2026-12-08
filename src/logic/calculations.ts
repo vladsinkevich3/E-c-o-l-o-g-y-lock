@@ -415,9 +415,9 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
     COLLECTORS_CATALOG[cipher.basementCode] ?? COLLECTORS_CATALOG[DEFAULT_COLLECTOR_ID];
   const collector: AshCollectorSpec = {
     ...baseCollector,
-    etaAsh: econOv.collectorEtaAsh ?? ov.collectorEtaAsh ?? baseCollector.etaAsh,
+    etaAsh: ov.collectorEtaAsh ?? econOv.collectorEtaAsh ?? baseCollector.etaAsh,
     etaSO2_collector:
-      econOv.collectorEtaSO2 ?? ov.collectorEtaSO2 ?? baseCollector.etaSO2_collector,
+      ov.collectorEtaSO2 ?? econOv.collectorEtaSO2 ?? baseCollector.etaSO2_collector,
     deltaP: econOv.collectorDeltaP ?? ov.collectorDeltaP ?? baseCollector.deltaP,
     capitalCost:
       econOv.collectorCapitalCost ?? ov.collectorCapitalCost ?? baseCollector.capitalCost,

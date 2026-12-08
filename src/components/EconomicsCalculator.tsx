@@ -50,6 +50,7 @@ interface EconomicsCalculatorProps {
   onChangeDraftOverrides: (next: Partial<CalculationOverrides>) => void;
   onCommitEconomics: () => void;
   onResetDraftEconomics: () => void;
+  onUpdateUnblockedEconomics?: (nextEcon: EcologyEconomicsOverrides) => void;
   isEconomicsLicensed: boolean;
   isEconomicsLocked: boolean;
   onRequireEconomicsLicense: (msg?: string) => void;
@@ -64,6 +65,7 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
   onChangeDraftOverrides,
   onCommitEconomics,
   onResetDraftEconomics,
+  onUpdateUnblockedEconomics,
   isEconomicsLicensed,
   isEconomicsLocked,
   onRequireEconomicsLicense,
@@ -90,13 +92,14 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
       );
       return;
     }
-    if (isEconomicsLocked) {
-      return;
-    }
     const nextEcon: EcologyEconomicsOverrides = {
       ...activeEconOv,
       ...patch,
     };
+    if (isEconomicsLocked && onUpdateUnblockedEconomics) {
+      onUpdateUnblockedEconomics(nextEcon);
+      return;
+    }
     onChangeDraftOverrides({
       ...draftOverrides,
       economicsOverrides: nextEcon,
@@ -162,8 +165,8 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
               <span>Разделы 6–7. Эколого-экономическое обоснование и эффективность очистки</span>
             </h2>
             {isEconomicsLocked ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[11px] font-semibold">
-                <Lock className="w-3 h-3" /> Зафиксировано
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold">
+                <Unlock className="w-3 h-3" /> Рассчитано · редактирование открыто
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold">
@@ -265,12 +268,11 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
             <label className="text-slate-400 block">Тип территории (табл. 6.17)</label>
             <select
               value={activeEconOv.zoneId ?? 'rural'}
-              disabled={isEconomicsLocked}
               onChange={(e) => {
                 const z = TERRITORY_ZONES.find((item) => item.id === e.target.value);
                 patchEcon({ zoneId: e.target.value, delta: z?.delta ?? 0.4 });
               }}
-              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white disabled:opacity-60"
+              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white"
             >
               {TERRITORY_ZONES.map((z) => (
                 <option key={z.id} value={z.id}>
@@ -286,7 +288,6 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
               value={activeEconOv.delta ?? section6.delta}
               min={0.1}
               max={10}
-              disabled={isEconomicsLocked}
               onChange={(v) => patchEcon({ delta: v })}
               className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono"
             />
@@ -298,7 +299,6 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
               value={activeEconOv.gamma ?? section6.gamma}
               min={0.1}
               max={100}
-              disabled={isEconomicsLocked}
               onChange={(v) => patchEcon({ gamma: v })}
               className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono"
             />
@@ -310,7 +310,6 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
               value={activeEconOv.electricityPrice ?? section7.electricityPrice}
               min={0.01}
               max={5}
-              disabled={isEconomicsLocked}
               onChange={(v) => patchEcon({ electricityPrice: v })}
               className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono"
             />
@@ -322,7 +321,6 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
               value={activeEconOv.collectorCapitalCost ?? section7.Z_cap}
               min={0}
               max={1000000}
-              disabled={isEconomicsLocked}
               onChange={(v) => patchEcon({ collectorCapitalCost: v })}
               className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono"
             />
@@ -334,7 +332,6 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
               value={activeEconOv.collectorDeltaP ?? collector.deltaP}
               min={0}
               max={10000}
-              disabled={isEconomicsLocked}
               onChange={(v) => patchEcon({ collectorDeltaP: v })}
               className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono"
             />

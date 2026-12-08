@@ -33,6 +33,7 @@ import {
 import {
   DecodedCipher,
   CalculationOverrides,
+  EcologyEconomicsOverrides,
   PDF_REFERENCE_CIPHER,
   formatCipherString,
 } from './logic/decodeCipher';
@@ -890,6 +891,100 @@ export default function App() {
     showToast('Нерассчитанные правки экономики отменены.');
   };
 
+  const applyOverridePatchToOverrides = (
+    base: CalculationOverrides | undefined,
+    patch: Partial<CalculationOverrides> | undefined
+  ): CalculationOverrides | undefined => {
+    if (!patch) return base;
+    const next: Record<string, unknown> = { ...(base || {}) };
+    for (const [k, val] of Object.entries(patch)) {
+      if (val === undefined || val === null || (typeof val === 'number' && Number.isNaN(val))) {
+        delete next[k];
+      } else {
+        next[k] = val;
+      }
+      if ((k === 'collectorDeltaP' || k === 'collectorCapitalCost') && next.economicsOverrides) {
+        const nextEcon = { ...(next.economicsOverrides as EcologyEconomicsOverrides) };
+        delete nextEcon[k];
+        if (Object.keys(nextEcon).length > 0) {
+          next.economicsOverrides = nextEcon;
+        } else {
+          delete next.economicsOverrides;
+        }
+      }
+    }
+    return Object.keys(next).length > 0 ? (next as CalculationOverrides) : undefined;
+  };
+
+  const handleUpdateUnblockedParams = useCallback(
+    (patch: {
+      roofCode?: string;
+      basementCode?: string;
+      overrides?: Partial<CalculationOverrides>;
+    }) => {
+      setCipher((cur) => {
+        const nextOv = applyOverridePatchToOverrides(cur.overrides, patch.overrides);
+        const next: DecodedCipher = {
+          ...cur,
+          ...(patch.roofCode !== undefined ? { roofCode: patch.roofCode } : {}),
+          ...(patch.basementCode !== undefined ? { basementCode: patch.basementCode } : {}),
+          overrides: nextOv,
+        };
+        next.rawCipher = formatCipherString(next) || next.rawCipher;
+        if (!isUnrestricted && licenseStatus.cipher && isCipherLocked) {
+          lockCalculation('cipher', next, next.rawCipher);
+        }
+        return next;
+      });
+      setDraftCipher((prev) => {
+        const nextOv = applyOverridePatchToOverrides(prev.overrides, patch.overrides);
+        const next: DecodedCipher = {
+          ...prev,
+          ...(patch.roofCode !== undefined ? { roofCode: patch.roofCode } : {}),
+          ...(patch.basementCode !== undefined ? { basementCode: patch.basementCode } : {}),
+          overrides: nextOv,
+        };
+        next.rawCipher = formatCipherString(next) || next.rawCipher;
+        return next;
+      });
+      if (patch.overrides?.collectorDeltaP !== undefined || patch.overrides?.collectorCapitalCost !== undefined) {
+        setEconomicsDraftOverrides((prevEcon) => {
+          const curEcon = { ...(prevEcon.economicsOverrides || {}) };
+          if (patch.overrides?.collectorDeltaP !== undefined) delete curEcon.collectorDeltaP;
+          if (patch.overrides?.collectorCapitalCost !== undefined) delete curEcon.collectorCapitalCost;
+          return Object.keys(curEcon).length > 0 ? { economicsOverrides: curEcon } : {};
+        });
+      }
+    },
+    [isCipherLocked, isUnrestricted, licenseStatus.cipher]
+  );
+
+  const handleUpdateUnblockedEconomics = useCallback(
+    (nextEcon: EcologyEconomicsOverrides) => {
+      const eOvPatch: Partial<CalculationOverrides> =
+        Object.keys(nextEcon).length > 0 ? { economicsOverrides: nextEcon } : {};
+      setEconomicsDraftOverrides(eOvPatch);
+      setCipher((cur) => {
+        const next: DecodedCipher = {
+          ...cur,
+          overrides: mergeEconomicsOverrides(cur.overrides, eOvPatch),
+        };
+        if (!isUnrestricted && licenseStatus.basement && isBasementLocked) {
+          lockCalculation('basement', eOvPatch, formatBasementPreview(eOvPatch));
+        }
+        if (!isUnrestricted && licenseStatus.cipher && isCipherLocked) {
+          lockCalculation('cipher', next, next.rawCipher);
+        }
+        return next;
+      });
+      setDraftCipher((prev) => ({
+        ...prev,
+        overrides: mergeEconomicsOverrides(prev.overrides, eOvPatch),
+      }));
+    },
+    [isBasementLocked, isCipherLocked, isUnrestricted, licenseStatus.basement, licenseStatus.cipher]
+  );
+
   const handleLicenseActivated = (scope: LicenseScope, result: ActivationResult) => {
     const nextMaster = isMasterLicenseActive() || Boolean(result.isMaster);
     const nextStatus = getLicenseStatus();
@@ -1348,6 +1443,7 @@ export default function App() {
                 setEconomicsDraftOverrides(extractEconomicsOverrides(nextDraft.overrides));
               }
             }}
+            onUpdateUnblockedParams={handleUpdateUnblockedParams}
             onCommitCipher={handleCommitCipher}
             onResetDraftCipher={handleResetDraftCipher}
             onUpdateStudentInfo={handleUpdateStudentInfo}
@@ -1367,6 +1463,9 @@ export default function App() {
             calc={calculation}
             cipher={cipher}
             onChangeCipher={handleCipherChange}
+            onUpdateUnblockedKNo2={(val) =>
+              handleUpdateUnblockedParams({ overrides: { kNo2Override: val } })
+            }
             onOpenOverridesEditor={() => setIsOverridesEditorOpen(true)}
             isCipherLocked={effectiveCipherLocked}
           />
@@ -1397,7 +1496,6 @@ export default function App() {
             draftOverrides={economicsDraftOverrides}
             onChangeCipher={handleEconomicsCipherChange}
             onChangeDraftOverrides={(nextOv) => {
-              if (!isUnrestricted && isBasementLocked) return;
               setEconomicsDraftOverrides(nextOv);
               if (isUnrestricted) {
                 setCipher((cur) => {
@@ -1412,6 +1510,7 @@ export default function App() {
             }}
             onCommitEconomics={handleCommitEconomics}
             onResetDraftEconomics={handleResetEconomicsDraft}
+            onUpdateUnblockedEconomics={handleUpdateUnblockedEconomics}
             isEconomicsLicensed={effectiveBasementLicensed}
             isEconomicsLocked={effectiveBasementLocked}
             onRequireEconomicsLicense={requireBasementLicense}
@@ -1523,20 +1622,45 @@ export default function App() {
             return;
           }
 
-          if (isCipherLocked && isBasementLocked) {
-            showToast('Все параметры уже зафиксированы за ключом после расчёта.');
-            return;
-          }
+          const UNBLOCKED_KEYS: ReadonlyArray<keyof CalculationOverrides> = [
+            'furnaceF',
+            'furnaceAlpha',
+            'furnaceQ3',
+            'furnaceQ4',
+            'furnaceR',
+            'furnaceEtaSO2',
+            'furnaceBeta',
+            'kNo2Override',
+            'collectorEtaAsh',
+            'collectorEtaSO2',
+            'collectorDeltaP',
+            'collectorCapitalCost',
+          ];
 
-          const baseOverrides = isCipherLocked ? cipher.overrides : updated.overrides;
-          const econOverrides =
-            isBasementLocked || !effectiveBasementLicensed
-              ? extractEconomicsOverrides(cipher.overrides)
-              : extractEconomicsOverrides(updated.overrides);
+          const mergeUnblockedNonEcon = (
+            lockedBase: CalculationOverrides | undefined,
+            source: CalculationOverrides | undefined
+          ): CalculationOverrides | undefined => {
+            const next: Record<string, unknown> = { ...(lockedBase || {}) };
+            for (const key of UNBLOCKED_KEYS) {
+              const val = source?.[key];
+              if (val === undefined) {
+                delete next[key];
+              } else {
+                next[key] = val;
+              }
+            }
+            return Object.keys(next).length > 0 ? (next as CalculationOverrides) : undefined;
+          };
 
+          const baseOverrides = isCipherLocked
+            ? mergeUnblockedNonEcon(cipher.overrides, updated.overrides)
+            : updated.overrides;
+
+          const econOverrides = extractEconomicsOverrides(updated.overrides);
           const nextOv = mergeEconomicsOverrides(baseOverrides, econOverrides);
 
-          const safeCipher: DecodedCipher = isCipherLocked
+          const safeBase: DecodedCipher = isCipherLocked
             ? {
                 ...cipher,
                 overrides: nextOv,
@@ -1546,16 +1670,33 @@ export default function App() {
                 buildingType: cipher.buildingType,
                 overrides: nextOv,
               };
+          const safeCipher: DecodedCipher = {
+            ...safeBase,
+            rawCipher: formatCipherString(safeBase) || safeBase.rawCipher,
+          };
 
           setCipher(safeCipher);
-          if (!isCipherLocked) {
-            setDraftCipher((prev) => ({
-              ...prev,
-              overrides: mergeEconomicsOverrides(updated.overrides, extractEconomicsOverrides(prev.overrides)),
-            }));
+          setDraftCipher((prev) => {
+            const nextDraftOv = isCipherLocked
+              ? mergeEconomicsOverrides(
+                  mergeUnblockedNonEcon(prev.overrides, updated.overrides),
+                  econOverrides
+                )
+              : mergeEconomicsOverrides(updated.overrides, econOverrides);
+            const nextDraft: DecodedCipher = {
+              ...(isCipherLocked ? prev : safeCipher),
+              overrides: nextDraftOv,
+            };
+            nextDraft.rawCipher = formatCipherString(nextDraft) || nextDraft.rawCipher;
+            return nextDraft;
+          });
+          setEconomicsDraftOverrides(econOverrides);
+
+          if (licenseStatus.cipher && isCipherLocked) {
+            lockCalculation('cipher', safeCipher, safeCipher.rawCipher);
           }
-          if (!isBasementLocked && effectiveBasementLicensed) {
-            setEconomicsDraftOverrides(extractEconomicsOverrides(safeCipher.overrides));
+          if (licenseStatus.basement && isBasementLocked) {
+            lockCalculation('basement', econOverrides, formatBasementPreview(econOverrides));
           }
           showToast('Расчётные параметры обновлены!');
         }}

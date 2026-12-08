@@ -35,7 +35,7 @@ export const PRESET_PROJECTS: SavedProject[] = [
     id: 'preset-kaliningrad-parsh',
     name: 'Эталон 2: г. Калининград — Уголь ПАРШ (Донецкий, Скруббер)',
     cipher: {
-      rawCipher: 'Котельная – КЛГ – ПАРШ – ТПР – СКР – B2100 – T2400-H25',
+      rawCipher: 'Котельная – КЛГ – ПАРШ – ТПР – СКР – η0.9 – B2100 – T2400-H25',
       buildingType: 'Котельная',
       cityCode: 'КЛГ',
       floorsCount: 25,
@@ -84,7 +84,7 @@ export const PRESET_PROJECTS: SavedProject[] = [
     id: 'preset-minsk-gas',
     name: 'Вариант 3: г. Минск — Природный газ (Котельная РБ)',
     cipher: {
-      rawCipher: 'Котельная – МНСК – ГАЗ – ГМГ – БО – B1850 – T4200-H32',
+      rawCipher: 'Котельная – МНСК – ГАЗ – ГМГ – БО – η0 – B1850 – T4200-H32',
       buildingType: 'Котельная',
       cityCode: 'МНСК',
       floorsCount: 32,
@@ -133,7 +133,7 @@ export const PRESET_PROJECTS: SavedProject[] = [
     id: 'preset-brest-mazut',
     name: 'Вариант 4: г. Брест — Мазут М100 (с расчётом V₂O₅)',
     cipher: {
-      rawCipher: 'Промкотельная – БРСТ – М100-В – ГМГ – БО – B1400 – T3000-H38',
+      rawCipher: 'Промкотельная – БРСТ – М100-В – ГМГ – БО – η0 – B1400 – T3000-H38',
       buildingType: 'Промкотельная',
       cityCode: 'БРСТ',
       floorsCount: 38,

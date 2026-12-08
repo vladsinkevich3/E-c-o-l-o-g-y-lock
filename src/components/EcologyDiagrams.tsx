@@ -743,8 +743,8 @@ export function generateA3CourseworkSheetSvg(
 
   // --- 1. СЗЗ и роза ветров (верх-лево) ---
   const szzCx = 425;
-  const szzCy = 368;
-  const maxSzzR = 232;
+  const szzCy = 356;
+  const maxSzzR = 224;
   const maxSzzVal = Math.max(section5.szzMax, section5.l0, 1);
   const rL0 = Math.max(46, Math.min(maxSzzR * 0.72, (section5.l0 / maxSzzVal) * maxSzzR));
   const maxWind = Math.max(...WIND_DIRECTION_ORDER.map((d) => windRose[d] || 0), 12.5);
@@ -794,8 +794,8 @@ export function generateA3CourseworkSheetSvg(
     const rad = (compassAngles[dir] * Math.PI) / 180;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);
-    const axisR = 248;
-    const lblR = 272;
+    const axisR = 238;
+    const lblR = 260;
     const lx = szzCx + lblR * cos;
     const ly = szzCy + lblR * sin;
     const anchor = Math.abs(cos) < 0.2 ? 'middle' : cos > 0 ? 'start' : 'end';
@@ -909,14 +909,18 @@ export function generateA3CourseworkSheetSvg(
   const stackTopHalf = 14;
   const stackPoly = `${stackCx - stackTopHalf},${stackTopY} ${stackCx + stackTopHalf},${stackTopY} ${stackCx + stackBotHalf},${stackBaseY} ${stackCx - stackBotHalf},${stackBaseY}`;
 
-  // --- 6. Основная надпись ГОСТ 2.104-2006 (нижний правый угол) ---
-  const stX = 1110;
-  const stY = 998;
-  const stW = 550; // до 1660
-  const stH = 170; // до 1168
+  // --- 6. Основная надпись ГОСТ 2.104-2006 (нижний правый угол, 185×55 мм × 3.2) ---
+  const stX = 1068;
+  const stY = 992;
+  const stW = 592; // до 1660
+  const stH = 176; // до 1168
   const shortStudent = abbreviateFio(cipher.studentName, 'Синькевич В.А.');
   const shortReviewer = abbreviateFio(cipher.reviewerName, 'Золотарева И.М.');
   const groupCode = escapeXml(cipher.groupName || '11004224');
+  const studentFontSize = shortStudent.length > 16 ? 8.5 : 9.5;
+  const reviewerFontSize = shortReviewer.length > 16 ? 8.5 : 9.5;
+  const cityTitleStr = `(г. ${city.name})`;
+  const cityTitleFontSize = cityTitleStr.length > 22 ? 10 : 11.5;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="background:#ffffff;display:block">
   <defs>
@@ -957,14 +961,8 @@ export function generateA3CourseworkSheetSvg(
   <!-- Белый лист формата А3 (420×297 мм) -->
   <rect width="${W}" height="${H}" fill="#ffffff"/>
   <rect x="4" y="4" width="${W - 8}" height="${H - 8}" fill="none" stroke="#94a3b8" stroke-width="0.8"/>
-  <!-- Внутренняя рамка ГОСТ (поле подшивки 20 мм слева = 80px) -->
+  <!-- Внутренняя рамка ГОСТ (поле подшивки 20 мм слева = 80px, по 5 мм сверху/справа/снизу = 20px) -->
   <rect x="80" y="20" width="1580" height="1148" fill="none" stroke="#000000" stroke-width="2.4"/>
-
-  <!-- Боковые графы подшивки (левое поле по ГОСТ 2.104) -->
-  <rect x="34" y="848" width="46" height="320" fill="none" stroke="#000000" stroke-width="1.2"/>
-  <line x1="57" y1="848" x2="57" y2="1168" stroke="#000000" stroke-width="1"/>
-  <line x1="34" y1="955" x2="80" y2="955" stroke="#000000" stroke-width="1"/>
-  <line x1="34" y1="1062" x2="80" y2="1062" stroke="#000000" stroke-width="1"/>
 
   <!-- ==================== 1. СХЕМА САНИТАРНО-ЗАЩИТНОЙ ЗОНЫ (СЗЗ) ==================== -->
   <text x="445" y="62" text-anchor="middle" fill="#000000" font-size="22" font-style="italic" font-family="${fontMain}">Схема санитарно-защитной зоны (СЗЗ)</text>
@@ -1052,10 +1050,10 @@ export function generateA3CourseworkSheetSvg(
   <path d="M 1225,704 Q 1270,712 1345,738 Q 1450,775 1575,830" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="5,3"/>
 
   <!-- Значения концентраций справа -->
-  <text x="1450" y="742" text-anchor="start" fill="#000000" font-size="15" font-style="italic" font-family="${fontMain}">Cх = ${section5.C_x.toFixed(4).replace('.', ',')} мг/м³</text>
-  <text x="1450" y="772" text-anchor="start" fill="#000000" font-size="15" font-style="italic" font-family="${fontMain}">Cy = ${section5.C_y.toFixed(4).replace('.', ',')} мг/м³</text>
-  <text x="1450" y="802" text-anchor="start" fill="#000000" font-size="15" font-style="italic" font-weight="600" font-family="${fontMain}">Cм = ${section5.C_m.toFixed(4).replace('.', ',')} мг/м³</text>
-  <text x="1450" y="824" text-anchor="start" fill="#334155" font-size="11.5" font-family="${fontMain}">(${escapeXml(section4.dominant.formula)})</text>
+  <text x="1450" y="726" text-anchor="start" fill="#000000" font-size="15" font-style="italic" font-family="${fontMain}">Cх = ${section5.C_x.toFixed(4).replace('.', ',')} мг/м³</text>
+  <text x="1450" y="752" text-anchor="start" fill="#000000" font-size="15" font-style="italic" font-family="${fontMain}">Cy = ${section5.C_y.toFixed(4).replace('.', ',')} мг/м³</text>
+  <text x="1450" y="778" text-anchor="start" fill="#000000" font-size="15" font-style="italic" font-weight="600" font-family="${fontMain}">Cм = ${section5.C_m.toFixed(4).replace('.', ',')} мг/м³</text>
+  <text x="1450" y="798" text-anchor="start" fill="#334155" font-size="11.5" font-family="${fontMain}">(${escapeXml(section4.dominant.formula)})</text>
 
   <!-- Оси Xм, X и поперечная Y -->
   <line x1="1180" y1="${stackBaseY}" x2="1625" y2="${stackBaseY}" stroke="#000000" stroke-width="1.3"/>
@@ -1099,73 +1097,78 @@ export function generateA3CourseworkSheetSvg(
   </g>
 
   <!-- ==================== 6. ОСНОВНАЯ НАДПИСЬ ГОСТ 2.104-2006 (ФОРМА 1) ==================== -->
-  <rect x="${stX}" y="${stY}" width="${stW}" height="${stH}" fill="#ffffff" stroke="#000000" stroke-width="2"/>
-  <!-- Вертикальные деления левой таблицы (Изм/Лист/№ докум/Подп/Дата) -->
-  <line x1="${stX + 185}" y1="${stY}" x2="${stX + 185}" y2="${stY + stH}" stroke="#000000" stroke-width="1.6"/>
-  <line x1="${stX + 26}" y1="${stY}" x2="${stX + 26}" y2="${stY + 115}" stroke="#000000" stroke-width="1"/>
+  <rect x="${stX}" y="${stY}" width="${stW}" height="${stH}" fill="#ffffff" stroke="#000000" stroke-width="2.2"/>
+  <!-- Вертикальные деления левой таблицы: Изм.(22) | Лист(32) | Ф.И.О.(84) | Подп.(38) | Дата(32) = 208px -->
+  <line x1="${stX + 208}" y1="${stY}" x2="${stX + 208}" y2="${stY + stH}" stroke="#000000" stroke-width="1.8"/>
+  <!-- Между «Изм.» и «Лист» линия заканчивается под строкой заголовка (stY + 64), не перечёркивая «Разраб.»/«Пров.» -->
+  <line x1="${stX + 22}" y1="${stY}" x2="${stX + 22}" y2="${stY + 64}" stroke="#000000" stroke-width="1"/>
   <line x1="${stX + 54}" y1="${stY}" x2="${stX + 54}" y2="${stY + stH}" stroke="#000000" stroke-width="1"/>
-  <line x1="${stX + 114}" y1="${stY}" x2="${stX + 114}" y2="${stY + stH}" stroke="#000000" stroke-width="1"/>
-  <line x1="${stX + 150}" y1="${stY}" x2="${stX + 150}" y2="${stY + stH}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX + 138}" y1="${stY}" x2="${stX + 138}" y2="${stY + stH}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX + 176}" y1="${stY}" x2="${stX + 176}" y2="${stY + stH}" stroke="#000000" stroke-width="1"/>
 
-  <!-- Горизонтальные строки левой части -->
-  <line x1="${stX}" y1="${stY + 20}" x2="${stX + 185}" y2="${stY + 20}" stroke="#000000" stroke-width="1"/>
-  <line x1="${stX}" y1="${stY + 38}" x2="${stX + 185}" y2="${stY + 38}" stroke="#000000" stroke-width="1"/>
-  <line x1="${stX}" y1="${stY + 56}" x2="${stX + 185}" y2="${stY + 56}" stroke="#000000" stroke-width="1.4"/>
-  <line x1="${stX}" y1="${stY + 75}" x2="${stX + 185}" y2="${stY + 75}" stroke="#000000" stroke-width="1"/>
-  <line x1="${stX}" y1="${stY + 95}" x2="${stX + 185}" y2="${stY + 95}" stroke="#000000" stroke-width="1"/>
-  <line x1="${stX}" y1="${stY + 115}" x2="${stX + 185}" y2="${stY + 115}" stroke="#000000" stroke-width="1"/>
-  <line x1="${stX}" y1="${stY + 133}" x2="${stX + 185}" y2="${stY + 133}" stroke="#000000" stroke-width="1"/>
-  <line x1="${stX}" y1="${stY + 151}" x2="${stX + 185}" y2="${stY + 151}" stroke="#000000" stroke-width="1"/>
+  <!-- 11 равных строк левой части по 16px (шаг 5 мм × 3.2) -->
+  <line x1="${stX}" y1="${stY + 16}" x2="${stX + 208}" y2="${stY + 16}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 32}" x2="${stX + 208}" y2="${stY + 32}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 48}" x2="${stX + 208}" y2="${stY + 48}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 64}" x2="${stX + 208}" y2="${stY + 64}" stroke="#000000" stroke-width="1.6"/>
+  <line x1="${stX}" y1="${stY + 80}" x2="${stX + 208}" y2="${stY + 80}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 96}" x2="${stX + 208}" y2="${stY + 96}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 112}" x2="${stX + 208}" y2="${stY + 112}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 128}" x2="${stX + 208}" y2="${stY + 128}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 144}" x2="${stX + 208}" y2="${stY + 144}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX}" y1="${stY + 160}" x2="${stX + 208}" y2="${stY + 160}" stroke="#000000" stroke-width="1"/>
 
-  <g font-size="10.5" fill="#000000" font-family="${fontMain}">
-    <text x="${stX + 13}" y="${stY + 51}" text-anchor="middle">Изм.</text>
-    <text x="${stX + 40}" y="${stY + 51}" text-anchor="middle">Лист</text>
-    <text x="${stX + 84}" y="${stY + 51}" text-anchor="middle">№ докум.</text>
-    <text x="${stX + 132}" y="${stY + 51}" text-anchor="middle">Подп.</text>
-    <text x="${stX + 167}" y="${stY + 51}" text-anchor="middle">Дата</text>
+  <g font-size="9.5" fill="#000000" font-family="${fontMain}">
+    <text x="${stX + 11}" y="${stY + 60}" text-anchor="middle">Изм.</text>
+    <text x="${stX + 38}" y="${stY + 60}" text-anchor="middle">Лист</text>
+    <text x="${stX + 96}" y="${stY + 60}" text-anchor="middle">Ф.И.О.</text>
+    <text x="${stX + 157}" y="${stY + 60}" text-anchor="middle">Подп.</text>
+    <text x="${stX + 192}" y="${stY + 60}" text-anchor="middle">Дата</text>
 
-    <text x="${stX + 4}" y="${stY + 70}">Разраб.</text>
-    <text x="${stX + 58}" y="${stY + 70}" font-size="10">${escapeXml(shortStudent)}</text>
-    <text x="${stX + 4}" y="${stY + 90}">Пров.</text>
-    <text x="${stX + 58}" y="${stY + 90}" font-size="10">${escapeXml(shortReviewer)}</text>
-    <text x="${stX + 4}" y="${stY + 128}">Н. контр.</text>
-    <text x="${stX + 4}" y="${stY + 146}">Утв.</text>
+    <text x="${stX + 4}" y="${stY + 75}">Разраб.</text>
+    <text x="${stX + 58}" y="${stY + 75}" font-size="${studentFontSize}">${escapeXml(shortStudent)}</text>
+    <text x="${stX + 4}" y="${stY + 91}">Пров.</text>
+    <text x="${stX + 58}" y="${stY + 91}" font-size="${reviewerFontSize}">${escapeXml(shortReviewer)}</text>
+    <text x="${stX + 4}" y="${stY + 107}">Т. контр.</text>
+    <text x="${stX + 4}" y="${stY + 139}">Н. контр.</text>
+    <text x="${stX + 4}" y="${stY + 155}">Утв.</text>
   </g>
 
-  <!-- Правая часть штампа -->
-  <line x1="${stX + 185}" y1="${stY + 42}" x2="${stX + stW}" y2="${stY + 42}" stroke="#000000" stroke-width="1.4"/>
-  <line x1="${stX + 185}" y1="${stY + 115}" x2="${stX + stW}" y2="${stY + 115}" stroke="#000000" stroke-width="1.4"/>
-  <line x1="${stX + 400}" y1="${stY + 42}" x2="${stX + 400}" y2="${stY + stH}" stroke="#000000" stroke-width="1.4"/>
-  <!-- Ячейки Лит., Масса, Масштаб, Лист, Листов -->
-  <line x1="${stX + 400}" y1="${stY + 60}" x2="${stX + stW}" y2="${stY + 60}" stroke="#000000" stroke-width="1"/>
-  <line x1="${stX + 400}" y1="${stY + 92}" x2="${stX + stW}" y2="${stY + 92}" stroke="#000000" stroke-width="1"/>
-  <line x1="${stX + 448}" y1="${stY + 42}" x2="${stX + 448}" y2="${stY + 92}" stroke="#000000" stroke-width="1"/>
-  <line x1="${stX + 498}" y1="${stY + 42}" x2="${stX + 498}" y2="${stY + 92}" stroke="#000000" stroke-width="1"/>
-  <line x1="${stX + 475}" y1="${stY + 92}" x2="${stX + 475}" y2="${stY + 115}" stroke="#000000" stroke-width="1"/>
+  <!-- Правая часть штампа (208..592 = 384px = 120мм × 3.2) -->
+  <line x1="${stX + 208}" y1="${stY + 45}" x2="${stX + stW}" y2="${stY + 45}" stroke="#000000" stroke-width="1.6"/>
+  <line x1="${stX + 208}" y1="${stY + 128}" x2="${stX + stW}" y2="${stY + 128}" stroke="#000000" stroke-width="1.6"/>
+  <line x1="${stX + 432}" y1="${stY + 45}" x2="${stX + 432}" y2="${stY + stH}" stroke="#000000" stroke-width="1.6"/>
+  <!-- Ячейки Лит. (48) | Масса (54) | Масштаб (58) и Лист (75) | Листов (85) -->
+  <line x1="${stX + 432}" y1="${stY + 63}" x2="${stX + stW}" y2="${stY + 63}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX + 432}" y1="${stY + 101}" x2="${stX + stW}" y2="${stY + 101}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX + 480}" y1="${stY + 45}" x2="${stX + 480}" y2="${stY + 101}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX + 534}" y1="${stY + 45}" x2="${stX + 534}" y2="${stY + 101}" stroke="#000000" stroke-width="1"/>
+  <line x1="${stX + 507}" y1="${stY + 101}" x2="${stX + 507}" y2="${stY + 128}" stroke="#000000" stroke-width="1"/>
 
-  <text x="${stX + 368}" y="${stY + 27}" text-anchor="middle" fill="#000000" font-size="18" font-style="italic" font-weight="600" font-family="${fontMain}">Курсовая работа</text>
-  <text x="${stX + 292}" y="${stY + 68}" text-anchor="middle" fill="#000000" font-size="13.5" font-style="italic" font-weight="600" font-family="${fontMain}">Экологическое обоснование</text>
-  <text x="${stX + 292}" y="${stY + 86}" text-anchor="middle" fill="#000000" font-size="13.5" font-style="italic" font-weight="600" font-family="${fontMain}">проектируемого промышленного</text>
-  <text x="${stX + 292}" y="${stY + 104}" text-anchor="middle" fill="#000000" font-size="13.5" font-style="italic" font-weight="600" font-family="${fontMain}">объекта (г. ${escapeXml(city.name)})</text>
+  <text x="${stX + 400}" y="${stY + 29}" text-anchor="middle" fill="#000000" font-size="18" font-style="italic" font-weight="600" font-family="${fontMain}">Курсовая работа</text>
+  <text x="${stX + 320}" y="${stY + 64}" text-anchor="middle" fill="#000000" font-size="11.5" font-style="italic" font-weight="600" font-family="${fontMain}">Экологическое обоснование</text>
+  <text x="${stX + 320}" y="${stY + 80}" text-anchor="middle" fill="#000000" font-size="11.5" font-style="italic" font-weight="600" font-family="${fontMain}">проектируемого</text>
+  <text x="${stX + 320}" y="${stY + 96}" text-anchor="middle" fill="#000000" font-size="11.5" font-style="italic" font-weight="600" font-family="${fontMain}">промышленного объекта</text>
+  <text x="${stX + 320}" y="${stY + 113}" text-anchor="middle" fill="#000000" font-size="${cityTitleFontSize}" font-style="italic" font-weight="600" font-family="${fontMain}">${escapeXml(cityTitleStr)}</text>
 
-  <g font-size="10.5" fill="#000000" font-family="${fontMain}" text-anchor="middle">
-    <text x="${stX + 424}" y="${stY + 55}">Лит.</text>
-    <text x="${stX + 473}" y="${stY + 55}">Масса</text>
-    <text x="${stX + 524}" y="${stY + 55}">Масштаб</text>
-    <text x="${stX + 424}" y="${stY + 83}" font-size="18" font-style="italic" font-weight="700">У</text>
-    <text x="${stX + 473}" y="${stY + 80}">—</text>
-    <text x="${stX + 524}" y="${stY + 80}">1:1</text>
-    <text x="${stX + 437}" y="${stY + 107}">Лист 1</text>
-    <text x="${stX + 512}" y="${stY + 107}">Листов 1</text>
+  <g font-size="10" fill="#000000" font-family="${fontMain}" text-anchor="middle">
+    <text x="${stX + 456}" y="${stY + 58}">Лит.</text>
+    <text x="${stX + 507}" y="${stY + 58}">Масса</text>
+    <text x="${stX + 563}" y="${stY + 58}">Масштаб</text>
+    <text x="${stX + 456}" y="${stY + 90}" font-size="18" font-style="italic" font-weight="700">У</text>
+    <text x="${stX + 507}" y="${stY + 87}" font-size="11">—</text>
+    <text x="${stX + 563}" y="${stY + 87}" font-size="11">1:1</text>
+    <text x="${stX + 469.5}" y="${stY + 119}" font-size="10.5">Лист 1</text>
+    <text x="${stX + 549.5}" y="${stY + 119}" font-size="10.5">Листов 1</text>
   </g>
 
-  <g font-size="9.5" fill="#000000" font-style="italic" font-family="${fontMain}">
-    <text x="${stX + 191}" y="${stY + 129}">Схема СЗЗ, схема материального баланса</text>
-    <text x="${stX + 191}" y="${stY + 141}">котельной, диаграмма расчёта ущерба и</text>
-    <text x="${stX + 191}" y="${stY + 153}">экономической эффективности, схема</text>
-    <text x="${stX + 191}" y="${stY + 164}">рассеивания в атмосфере вредных веществ.</text>
+  <g font-size="8.6" fill="#000000" font-style="italic" font-family="${fontMain}">
+    <text x="${stX + 214}" y="${stY + 139}">Схема СЗЗ, схема материального баланса</text>
+    <text x="${stX + 214}" y="${stY + 149.5}">котельной, диаграмма расчёта ущерба и</text>
+    <text x="${stX + 214}" y="${stY + 160}">экономической эффективности, схема</text>
+    <text x="${stX + 214}" y="${stY + 170.5}">рассеивания в атмосфере вредных веществ.</text>
   </g>
-  <text x="${stX + 475}" y="${stY + 149}" text-anchor="middle" fill="#000000" font-size="16" font-style="italic" font-weight="700" font-family="${fontMain}">Гр. ${groupCode}</text>
+  <text x="${stX + 512}" y="${stY + 158}" text-anchor="middle" fill="#000000" font-size="15.5" font-style="italic" font-weight="700" font-family="${fontMain}">Гр. ${groupCode}</text>
 </svg>`;
 }
 

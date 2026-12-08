@@ -115,7 +115,7 @@ export interface DecodedCipher {
 }
 
 export const KHABAROVSK_DM_CIPHER: DecodedCipher = {
-  rawCipher: 'Котельная – ХАБ – ДМ – ТПР – ЦН15 – B1540 – T1600-H27',
+  rawCipher: 'Котельная – ХАБ – ДМ – ТПР – ЦН15 – η0.78 – B1540 – T1600-H27',
   buildingType: 'Котельная',
   cityCode: 'ХАБ',
   floorsCount: 27,
@@ -248,11 +248,17 @@ for (const c of Object.values(COLLECTORS_CATALOG)) {
 export function formatCipherString(c: DecodedCipher): string {
   const fuel = FUELS_CATALOG[c.wallCode]?.code ?? c.wallCode;
   const furnace = FURNACES_CATALOG[c.roofCode]?.code ?? c.roofCode;
-  const collector = COLLECTORS_CATALOG[c.basementCode]?.code ?? c.basementCode;
+  const baseCollector = COLLECTORS_CATALOG[c.basementCode];
+  const collector = baseCollector?.code ?? c.basementCode;
+  const etaAsh = Math.max(
+    0,
+    Math.min(0.999, c.overrides?.collectorEtaAsh ?? baseCollector?.etaAsh ?? 0)
+  );
+  const etaStr = Number(etaAsh.toFixed(3));
   const fuelAnnual = Math.round(c.overrides?.fuelAnnual ?? 1540);
   const hours = Math.round(c.overrides?.operatingHours ?? 1600);
   const height = Math.round(c.overrides?.stackHeight ?? c.floorsCount ?? 27);
-  return `${c.buildingType || 'Котельная'} – ${c.cityCode} – ${fuel} – ${furnace} – ${collector} – B${fuelAnnual} – T${hours}-H${height}`;
+  return `${c.buildingType || 'Котельная'} – ${c.cityCode} – ${fuel} – ${furnace} – ${collector} – η${etaStr} – B${fuelAnnual} – T${hours}-H${height}`;
 }
 
 export function parseTaskCipher(text: string): Partial<DecodedCipher> {
@@ -272,7 +278,7 @@ export function parseTaskCipher(text: string): Partial<DecodedCipher> {
   }
 
   const { idByToken, sortedNameEntries } = buildCityLookupMaps();
-  const tokens = clean.split(/[-–—,;\s]+/).filter(Boolean);
+  const tokens = clean.split(/[-–—,;\s()]+/).filter(Boolean);
 
   for (const tok of tokens) {
     const low = tok.toLowerCase();
@@ -287,6 +293,16 @@ export function parseTaskCipher(text: string): Partial<DecodedCipher> {
     }
     if (COLLECTOR_CODE_TO_ID[low]) {
       result.basementCode = COLLECTOR_CODE_TO_ID[low];
+    }
+
+    const etaMatch = tok.match(/^(?:ηз?|η_з|eta|кпд)=?(\d+(?:[.,]\d+)?)(%)?$/i);
+    if (etaMatch) {
+      const rawVal = parseFloat(etaMatch[1].replace(',', '.'));
+      if (Number.isFinite(rawVal) && rawVal >= 0) {
+        const hasPercent = Boolean(etaMatch[2]);
+        const normalized = hasPercent || rawVal > 1 ? rawVal / 100 : rawVal;
+        result.overrides!.collectorEtaAsh = Math.max(0, Math.min(0.999, normalized));
+      }
     }
 
     const bMatch = tok.match(/^[BВ](\d+(?:[.,]\d+)?)$/i);

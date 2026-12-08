@@ -61,6 +61,11 @@ interface TaskCipherInputProps {
   calc: FullCourseworkCalculation;
   onChangeCipher: (next: DecodedCipher) => void;
   onChangeDraftCipher: (next: DecodedCipher) => void;
+  onUpdateUnblockedParams: (patch: {
+    roofCode?: string;
+    basementCode?: string;
+    overrides?: Partial<CalculationOverrides>;
+  }) => void;
   onCommitCipher: () => void;
   onResetDraftCipher: () => void;
   onUpdateStudentInfo: (patch: { studentName?: string; groupName?: string; reviewerName?: string }) => void;
@@ -80,6 +85,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
   calc,
   onChangeCipher,
   onChangeDraftCipher,
+  onUpdateUnblockedParams,
   onCommitCipher,
   onResetDraftCipher,
   onUpdateStudentInfo,
@@ -100,6 +106,10 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
   const [citiesMap, setCitiesMap] = useState<Record<string, EcologyCityData>>(() => getAllCitiesMap());
   const [isCityModalOpen, setIsCityModalOpen] = useState(false);
   const [editingCustomCity, setEditingCustomCity] = useState<EcologyCityData | null>(null);
+
+  useEffect(() => {
+    setCipherInputText(activeCipher.rawCipher);
+  }, [activeCipher.rawCipher]);
 
   useEffect(() => {
     setCitiesMap(getAllCitiesMap());
@@ -193,6 +203,30 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
     }));
   };
 
+  const patchUnblockedParams = (patch: {
+    roofCode?: string;
+    basementCode?: string;
+    overrides?: Partial<CalculationOverrides>;
+  }) => {
+    const isSelectSwitch = patch.roofCode !== undefined || patch.basementCode !== undefined;
+    if (isSelectSwitch && isCipherLicensed && !isCipherLocked) {
+      const next: DecodedCipher = {
+        ...draftCipher,
+        ...(patch.roofCode !== undefined ? { roofCode: patch.roofCode } : {}),
+        ...(patch.basementCode !== undefined ? { basementCode: patch.basementCode } : {}),
+        overrides: {
+          ...(draftCipher.overrides || {}),
+          ...(patch.overrides || {}),
+        },
+      };
+      next.rawCipher = formatCipherString(next);
+      setCipherInputText(next.rawCipher);
+      onChangeDraftCipher(next);
+      return;
+    }
+    onUpdateUnblockedParams(patch);
+  };
+
   const handleApplyRawCipher = () => {
     if (!isCipherLicensed) {
       onRequireCipherLicense();
@@ -200,13 +234,17 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
     }
     if (isCipherLocked) return;
     const parsed = parseTaskCipher(cipherInputText);
+    const nextOverrides: CalculationOverrides = {
+      ...(draftCipher.overrides || {}),
+      ...(parsed.overrides || {}),
+    };
+    if (parsed.overrides?.collectorEtaAsh === undefined) {
+      delete nextOverrides.collectorEtaAsh;
+    }
     const next: DecodedCipher = {
       ...draftCipher,
       ...parsed,
-      overrides: {
-        ...(draftCipher.overrides || {}),
-        ...(parsed.overrides || {}),
-      },
+      overrides: nextOverrides,
     };
     next.rawCipher = formatCipherString(next);
     setCipherInputText(next.rawCipher);
@@ -304,7 +342,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
               <span>Готовые эталонные варианты и парсер шифра</span>
             </h2>
             <p className="text-xs text-slate-400">
-              Выберите эталонный вариант или введите шифр в формате «Котельная – ХАБ – ДМ – ТПР – ЦН15 – B1540 – T1600-H27»
+              Выберите эталонный вариант или введите шифр в формате «Котельная – ХАБ – ДМ – ТПР – ЦН15 – η0.78 – B1540 – T1600-H27»
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -344,7 +382,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
             value={cipherInputText}
             disabled={isCipherLocked || !isCipherLicensed}
             onChange={(e) => setCipherInputText(e.target.value)}
-            placeholder="Котельная – ХАБ – ДМ – ТПР – ЦН15 – B1540 – T1600-H27"
+            placeholder="Котельная – ХАБ – ДМ – ТПР – ЦН15 – η0.78 – B1540 – T1600-H27"
             className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 disabled:opacity-60"
           />
           <button
@@ -703,14 +741,12 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
               <label className="text-xs text-slate-400 block">Тип топочного устройства (табл. 6.13–6.14)</label>
               <select
                 value={activeCipher.roofCode}
-                disabled={isCipherLocked || !isCipherLicensed}
+                disabled={!isCipherLicensed}
                 onChange={(e) => {
                   const fnId = e.target.value;
-                  updateDraft((prev) => ({
-                    ...prev,
+                  patchUnblockedParams({
                     roofCode: fnId,
                     overrides: {
-                      ...(prev.overrides || {}),
                       furnaceF: undefined,
                       furnaceAlpha: undefined,
                       furnaceQ3: undefined,
@@ -719,7 +755,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                       furnaceEtaSO2: undefined,
                       furnaceBeta: undefined,
                     },
-                  }));
+                  });
                 }}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500 disabled:opacity-60"
               >
@@ -735,88 +771,137 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
               <div>
                 <label className="text-[10px] text-slate-400 block">fун</label>
                 <NumericInput
+                  allowEmpty
                   value={ov.furnaceF ?? selectedFurnace.f}
                   min={0}
                   max={0.05}
-                  disabled={isCipherLocked || !isCipherLicensed}
-                  onChange={(v) => patchOverrides({ furnaceF: v })}
+                  data-testid="cipher-furnace-f"
+                  onChange={(v) => patchUnblockedParams({ overrides: { furnaceF: v } })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
               </div>
               <div>
                 <label className="text-[10px] text-slate-400 block">α</label>
                 <NumericInput
+                  allowEmpty
                   value={ov.furnaceAlpha ?? selectedFurnace.alpha}
                   min={1}
                   max={3}
-                  disabled={isCipherLocked || !isCipherLicensed}
-                  onChange={(v) => patchOverrides({ furnaceAlpha: v })}
+                  onChange={(v) => patchUnblockedParams({ overrides: { furnaceAlpha: v } })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
               </div>
               <div>
                 <label className="text-[10px] text-slate-400 block">q₃, %</label>
                 <NumericInput
+                  allowEmpty
                   value={ov.furnaceQ3 ?? selectedFurnace.q3}
                   min={0}
                   max={10}
-                  disabled={isCipherLocked || !isCipherLicensed}
-                  onChange={(v) => patchOverrides({ furnaceQ3: v })}
+                  onChange={(v) => patchUnblockedParams({ overrides: { furnaceQ3: v } })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
               </div>
               <div>
                 <label className="text-[10px] text-slate-400 block">q₄, %</label>
                 <NumericInput
+                  allowEmpty
                   value={ov.furnaceQ4 ?? selectedFurnace.q4}
                   min={0}
                   max={25}
-                  disabled={isCipherLocked || !isCipherLicensed}
-                  onChange={(v) => patchOverrides({ furnaceQ4: v })}
+                  onChange={(v) => patchUnblockedParams({ overrides: { furnaceQ4: v } })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
               </div>
               <div>
                 <label className="text-[10px] text-slate-400 block">η&apos;SO₂</label>
                 <NumericInput
+                  allowEmpty
                   value={ov.furnaceEtaSO2 ?? selectedFurnace.etaSO2_furnace}
                   min={0}
                   max={0.9}
-                  disabled={isCipherLocked || !isCipherLicensed}
-                  onChange={(v) => patchOverrides({ furnaceEtaSO2: v })}
+                  onChange={(v) => patchUnblockedParams({ overrides: { furnaceEtaSO2: v } })}
                   className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
                 />
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs text-slate-400 block">Газоочистная установка / золоуловитель (табл. 6.10)</label>
-              <select
-                value={activeCipher.basementCode}
-                disabled={isCipherLocked || !isCipherLicensed}
-                onChange={(e) => {
-                  const colId = e.target.value;
-                  updateDraft((prev) => ({
-                    ...prev,
-                    basementCode: colId,
-                    overrides: {
-                      ...(prev.overrides || {}),
-                      collectorEtaAsh: undefined,
-                      collectorEtaSO2: undefined,
-                      collectorDeltaP: undefined,
-                      collectorCapitalCost: undefined,
-                    },
-                  }));
-                }}
-                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 disabled:opacity-60"
-              >
-                {Object.values(COLLECTORS_CATALOG).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} (ηз={(c.etaAsh * 100).toFixed(0)}%, ΔP={c.deltaP} Па)
-                  </option>
-                ))}
-              </select>
-              <p className="text-[11px] text-slate-400">{selectedCollector.description}</p>
+            <div className="space-y-2">
+              <div className="space-y-1">
+                <label className="text-xs text-slate-400 block">Газоочистная установка / золоуловитель (табл. 6.10)</label>
+                <select
+                  value={activeCipher.basementCode}
+                  disabled={!isCipherLicensed}
+                  onChange={(e) => {
+                    const colId = e.target.value;
+                    patchUnblockedParams({
+                      basementCode: colId,
+                      overrides: {
+                        collectorEtaAsh: undefined,
+                        collectorEtaSO2: undefined,
+                        collectorDeltaP: undefined,
+                        collectorCapitalCost: undefined,
+                      },
+                    });
+                  }}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 disabled:opacity-60"
+                >
+                  {Object.values(COLLECTORS_CATALOG).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} (ηз={(c.etaAsh * 100).toFixed(0)}%, ΔP={c.deltaP} Па)
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-400">{selectedCollector.description}</p>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 text-xs">
+                <div>
+                  <label className="text-[10px] text-emerald-300 font-semibold block">КПД золоул. ηз</label>
+                  <NumericInput
+                    allowEmpty
+                    value={ov.collectorEtaAsh ?? selectedCollector.etaAsh}
+                    min={0}
+                    max={0.999}
+                    data-testid="cipher-collector-eta-ash"
+                    onChange={(v) => patchUnblockedParams({ overrides: { collectorEtaAsh: v } })}
+                    className="w-full bg-slate-900 border border-emerald-700/60 focus:border-emerald-500 rounded px-2 py-1 text-xs font-mono text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-400 block">Улавл. SO₂ η&quot;</label>
+                  <NumericInput
+                    allowEmpty
+                    value={ov.collectorEtaSO2 ?? selectedCollector.etaSO2_collector}
+                    min={0}
+                    max={0.9}
+                    onChange={(v) => patchUnblockedParams({ overrides: { collectorEtaSO2: v } })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-400 block">ΔP, Па</label>
+                  <NumericInput
+                    allowEmpty
+                    value={ov.collectorDeltaP ?? selectedCollector.deltaP}
+                    min={0}
+                    max={5000}
+                    onChange={(v) => patchUnblockedParams({ overrides: { collectorDeltaP: v } })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-400 block">Зкап, у.е.</label>
+                  <NumericInput
+                    allowEmpty
+                    value={ov.collectorCapitalCost ?? selectedCollector.capitalCost}
+                    min={0}
+                    max={1000000}
+                    onChange={(v) => patchUnblockedParams({ overrides: { collectorCapitalCost: v } })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-white"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </div>
