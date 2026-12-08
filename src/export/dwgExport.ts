@@ -1,8 +1,8 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * Экспорт инженерных векторных чертежей и Листа А3 (ЕСКД) в бинарный формат AutoCAD .dwg (AC1021 / AutoCAD 2007+).
- * Поддерживает кириллицу в UTF-16, слои, цвета ACI, окружности, полилинии, кривые Безье, стрелки и штриховку.
+ * Экспорт инженерных векторных чертежей и Листа А3 (ЕСКД) в бинарный формат AutoCAD .dwg (AC1024 / AutoCAD 2010–2012).
+ * Поддерживает кириллицу в UTF-16LE, кодовую страницу ANSI_1251, слои, цвета ACI, окружности, полилинии, кривые Безье, стрелки и штриховку.
  */
 
 import {
@@ -10,18 +10,21 @@ import {
   CadDocument,
   Circle,
   Color,
-  DwgWriter,
   Layer,
+  Layout,
   Line,
   LwPolyline,
   LwPolylineVertex,
+  MeasurementUnits,
   TextEntity,
   TextHorizontalAlignment,
   TextVerticalAlignmentType,
+  UnitsType,
   XY,
   XYZ,
 } from '@node-projects/acad-ts';
 import { extractSvgDimensions } from '../components/EcologyDiagrams';
+import { OdaDwgWriter } from './odaDwgWriter';
 
 interface Point2D {
   x: number;
@@ -323,7 +326,7 @@ function computePolygonHatchSegments(
   return segments;
 }
 
-/** Конвертирует любую инженерную SVG-схему приложения (включая Лист А3 ЕСКД) в бинарный AutoCAD .dwg (AC1021) */
+/** Конвертирует любую инженерную SVG-схему приложения (включая Лист А3 ЕСКД) в бинарный AutoCAD .dwg (AC1024) */
 export function buildCourseworkDwgBuffer(
   svgString: string,
   targetWidthMm?: number
@@ -331,11 +334,66 @@ export function buildCourseworkDwgBuffer(
   const { width: svgW, height: svgH } = extractSvgDimensions(svgString);
   const sheetWidthMm = targetWidthMm ?? (svgW >= 1500 ? 420 : 297);
   const scale = sheetWidthMm / svgW;
+  const sheetHeightMm = +(svgH * scale).toFixed(4);
 
   const toCadX = (x: number): number => +(x * scale).toFixed(4);
   const toCadY = (y: number): number => +((svgH - y) * scale).toFixed(4);
 
-  const doc = new CadDocument(ACadVersion.AC1021);
+  const doc = new CadDocument(ACadVersion.AC1024);
+  if (doc.header) {
+    doc.header.codePage = 'ANSI_1251';
+    doc.header.insUnits = UnitsType.Millimeters;
+    doc.header.measurementUnits = MeasurementUnits.Metric;
+    doc.header.modelSpaceExtMin = new XYZ(0, 0, 0);
+    doc.header.modelSpaceExtMax = new XYZ(sheetWidthMm, sheetHeightMm, 0);
+    doc.header.modelSpaceLimitsMin = new XY(0, 0);
+    doc.header.modelSpaceLimitsMax = new XY(sheetWidthMm, sheetHeightMm);
+    doc.header.paperSpaceExtMin = new XYZ(0, 0, 0);
+    doc.header.paperSpaceExtMax = new XYZ(sheetWidthMm, sheetHeightMm, 0);
+    doc.header.paperSpaceLimitsMin = new XY(0, 0);
+    doc.header.paperSpaceLimitsMax = new XY(sheetWidthMm, sheetHeightMm);
+  }
+
+  doc.updateCollections(true, true);
+
+  if (doc.modelSpace) {
+    let modelLayout = doc.modelSpace.layout;
+    if (!modelLayout) {
+      modelLayout = new Layout(Layout.modelLayoutName);
+      modelLayout.associatedBlock = doc.modelSpace;
+    }
+    modelLayout.tabOrder = 0;
+    modelLayout.minLimits = new XY(0, 0);
+    modelLayout.maxLimits = new XY(sheetWidthMm, sheetHeightMm);
+    modelLayout.minExtents = new XYZ(0, 0, 0);
+    modelLayout.maxExtents = new XYZ(sheetWidthMm, sheetHeightMm, 0);
+    doc.layouts?.add(modelLayout);
+  }
+
+  if (doc.paperSpace) {
+    let paperLayout = doc.paperSpace.layout;
+    if (!paperLayout) {
+      paperLayout = new Layout(Layout.paperLayoutName);
+      paperLayout.associatedBlock = doc.paperSpace;
+    }
+    paperLayout.tabOrder = 1;
+    paperLayout.paperWidth = sheetWidthMm;
+    paperLayout.paperHeight = Math.max(1, Math.round(sheetHeightMm));
+    paperLayout.minLimits = new XY(0, 0);
+    paperLayout.maxLimits = new XY(sheetWidthMm, paperLayout.paperHeight);
+    paperLayout.minExtents = new XYZ(0, 0, 0);
+    paperLayout.maxExtents = new XYZ(sheetWidthMm, paperLayout.paperHeight, 0);
+    paperLayout.updatePaperViewport();
+    doc.layouts?.add(paperLayout);
+  }
+
+  const activeVPort = doc.vPorts?.tryGetValue('*Active');
+  if (activeVPort) {
+    activeVPort.center = new XY(sheetWidthMm / 2, sheetHeightMm / 2);
+    activeVPort.viewHeight = Math.max(1, sheetHeightMm * 1.05);
+    activeVPort.aspectRatio = sheetHeightMm > 0 ? sheetWidthMm / sheetHeightMm : 1.414;
+    activeVPort.gridSpacing = new XY(10, 10);
+  }
 
   const contourLayer = new Layer('CONTOUR');
   contourLayer.color = new Color(7);
@@ -553,15 +611,17 @@ export function buildCourseworkDwgBuffer(
 
       const cadPt = new XYZ(toCadX(x), toCadY(y), 0);
       txt.insertPoint = cadPt;
-      txt.alignmentPoint = cadPt;
 
       const anchor = (attrs['text-anchor'] || 'start').toLowerCase();
       if (anchor === 'middle') {
         txt.horizontalAlignment = TextHorizontalAlignment.Center;
+        txt.alignmentPoint = cadPt;
       } else if (anchor === 'end') {
         txt.horizontalAlignment = TextHorizontalAlignment.Right;
+        txt.alignmentPoint = cadPt;
       } else {
         txt.horizontalAlignment = TextHorizontalAlignment.Left;
+        txt.alignmentPoint = XYZ.zero;
       }
       txt.verticalAlignment = TextVerticalAlignmentType.Baseline;
 
@@ -578,7 +638,9 @@ export function buildCourseworkDwgBuffer(
     }
   }
 
-  return DwgWriter.writeToBuffer(doc);
+  doc.restoreHandles();
+  doc.updateDxfClasses(true);
+  return OdaDwgWriter.writeToBuffer(doc);
 }
 
 /** Скачивает векторный чертёж или Лист А3 ЕСКД в формате AutoCAD .dwg */

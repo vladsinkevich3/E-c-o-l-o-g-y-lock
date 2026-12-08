@@ -45,7 +45,15 @@ import {
 import { buildCourseworkDocxBuffer } from '../export/wordExport';
 import { buildCourseworkDwgBuffer } from '../export/dwgExport';
 import { scrubUnsupportedCssColorFunctions } from '../export/pdfExport';
-import { DwgReader } from '@node-projects/acad-ts';
+import {
+  CRC,
+  CRC8StreamHandler,
+  DwgCheckSumCalculator,
+  DwgLZ77AC18Decompressor,
+  DwgReader,
+  DwgReaderConfiguration,
+  DwgSectionDefinition,
+} from '@node-projects/acad-ts';
 
 test('Справочники экологии: города (>=115, включая Кишинёв, РФ, Украину, Беларусь), топлива табл. 6.12 и роза ветров = 100%', () => {
   assert.ok(Object.keys(CITIES_DATA).length >= 115, `Ожидалось >= 115 городов, получено ${Object.keys(CITIES_DATA).length}`);
@@ -442,17 +450,289 @@ test('Пользовательские города: создание, норм�
   }
 });
 
-test('Экспорт чертежей в AutoCAD (.dwg AC1021): Лист А3 ЕСКД и все 7 графиков валидно читаются DwgReader', () => {
+function verifyStrictOdaAc1024Binary(bytes: Uint8Array, label: string): void {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  assert.equal(String.fromCharCode(...bytes.slice(0, 6)), 'AC1024', `${label}: версия в заголовке должна быть AC1024`);
+  assert.equal(bytes[0x11], 29, `${label}: байт dwgVersion (0x11) должен быть 29 для AC1024`);
+  assert.equal(view.getUint16(0x13, true), 29, `${label}: codePage должен быть 29 (ANSI_1251)`);
+
+  // Декодируем блок заголовка 0x80..0xEB (0x6C байт) и проверяем CRC32
+  const headerEnc = bytes.subarray(0x80, 0x80 + 0x6c);
+  const headerDec = new Uint8Array(0x6c);
+  for (let i = 0; i < 0x6c; i++) {
+    headerDec[i] = headerEnc[i] ^ DwgCheckSumCalculator.magicSequence[i];
+  }
+  assert.equal(
+    String.fromCharCode(...headerDec.slice(0, 12)),
+    'AcFssFcAJMB\0',
+    `${label}: сигнатура AcFssFcAJMB повреждена`
+  );
+  const decView = new DataView(headerDec.buffer);
+  const storedCrc32 = decView.getUint32(0x68, true);
+  headerDec[0x68] = 0;
+  headerDec[0x69] = 0;
+  headerDec[0x6a] = 0;
+  headerDec[0x6b] = 0;
+  let crc = 0xffffffff;
+  for (let i = 0; i < 0x6c; i++) {
+    crc = ((crc >>> 8) ^ CRC.crc32Table[(crc ^ headerDec[i]) & 0xff]) >>> 0;
+  }
+  crc = (~crc) >>> 0;
+  assert.equal(storedCrc32, crc, `${label}: CRC32 блока 0x6C не совпадает`);
+
+  const lastSectionAddr = decView.getUint32(0x2c, true);
+  const secondHeaderAddr = decView.getUint32(0x34, true);
+  const pageMapAddress = decView.getUint32(0x54, true) + 256;
+  const sectionMapId = decView.getUint32(0x5c, true);
+
+  assert.equal(secondHeaderAddr + 0x6c, bytes.byteLength, `${label}: EOF должен оканчиваться ровно на secondHeaderAddr + 0x6C`);
+  assert.deepEqual(
+    bytes.subarray(secondHeaderAddr, secondHeaderAddr + 0x6c),
+    headerEnc,
+    `${label}: копия заголовка в EOF не совпадает с 0x80..0xEB`
+  );
+  assert.equal(lastSectionAddr + 256, secondHeaderAddr, `${label}: lastSectionAddr + 256 !== secondHeaderAddr`);
+  assert.equal(pageMapAddress % 0x20, 0, `${label}: pageMapAddress должен быть выровнен по 0x20`);
+
+  // Проверяем PageMap (0x41630E3B) и его Adler32 + выравнивание всех страниц
+  assert.equal(view.getInt32(pageMapAddress, true), 0x41630e3b, `${label}: неверный тип страницы PageMap`);
+  const pmDecompSize = view.getInt32(pageMapAddress + 4, true);
+  const pmCompSize = view.getInt32(pageMapAddress + 8, true);
+  const pmStoredChecksum = view.getUint32(pageMapAddress + 16, true);
+  const pmHdrZero = bytes.slice(pageMapAddress, pageMapAddress + 20);
+  pmHdrZero[16] = 0;
+  pmHdrZero[17] = 0;
+  pmHdrZero[18] = 0;
+  pmHdrZero[19] = 0;
+  let pmAdler = DwgCheckSumCalculator.calculate(0, pmHdrZero, 0, 20);
+  pmAdler = DwgCheckSumCalculator.calculate(pmAdler, bytes, pageMapAddress + 20, pmCompSize);
+  assert.equal(pmAdler, pmStoredChecksum, `${label}: контрольная сумма Adler32 PageMap неверна`);
+
+  const pmDecomp = DwgLZ77AC18Decompressor.decompress(bytes, pageMapAddress + 20, pmDecompSize);
+  const pmView = new DataView(pmDecomp.buffer, pmDecomp.byteOffset, pmDecomp.byteLength);
+  const pageSeekers = new Map<number, { seeker: number; size: number }>();
+  let runningAddr = 0x100;
+  for (let off = 0; off < pmDecomp.length; off += 8) {
+    const pageNum = pmView.getInt32(off, true);
+    const pageSize = pmView.getInt32(off + 4, true);
+    assert.ok(pageSize > 0 && pageSize % 0x20 === 0, `${label}: размер страницы ${pageNum} (${pageSize}) должен быть кратен 0x20`);
+    assert.equal(runningAddr % 0x20, 0, `${label}: смещение страницы ${pageNum} должно быть кратно 0x20`);
+    pageSeekers.set(pageNum, { seeker: runningAddr, size: pageSize });
+    runningAddr += pageSize;
+  }
+  assert.equal(runningAddr, secondHeaderAddr, `${label}: 0x100 + sum(pageSizes) !== secondHeaderAddr`);
+
+  // Проверяем SectionMap (0x4163003B) и его Adler32
+  const secMapInfo = pageSeekers.get(sectionMapId);
+  assert.ok(secMapInfo, `${label}: SectionMap отсутствует в PageMap`);
+  assert.equal(view.getInt32(secMapInfo.seeker, true), 0x4163003b, `${label}: неверный тип страницы SectionMap`);
+  const smDecompSize = view.getInt32(secMapInfo.seeker + 4, true);
+  const smCompSize = view.getInt32(secMapInfo.seeker + 8, true);
+  const smStoredChecksum = view.getUint32(secMapInfo.seeker + 16, true);
+  const smHdrZero = bytes.slice(secMapInfo.seeker, secMapInfo.seeker + 20);
+  smHdrZero[16] = 0;
+  smHdrZero[17] = 0;
+  smHdrZero[18] = 0;
+  smHdrZero[19] = 0;
+  let smAdler = DwgCheckSumCalculator.calculate(0, smHdrZero, 0, 20);
+  smAdler = DwgCheckSumCalculator.calculate(smAdler, bytes, secMapInfo.seeker + 20, smCompSize);
+  assert.equal(smAdler, smStoredChecksum, `${label}: контрольная сумма Adler32 SectionMap неверна`);
+
+  const smDecomp = DwgLZ77AC18Decompressor.decompress(bytes, secMapInfo.seeker + 20, smDecompSize);
+  const smView = new DataView(smDecomp.buffer, smDecomp.byteOffset, smDecomp.byteLength);
+  const numDescs = smView.getInt32(0, true);
+  let pos = 20;
+  const sections = new Map<string, Uint8Array>();
+
+  for (let d = 0; d < numDescs; d++) {
+    const totalSecSize = smView.getUint32(pos, true);
+    const pageCount = smView.getInt32(pos + 8, true);
+    const maxDecomp = smView.getInt32(pos + 12, true);
+    const compressedCode = smView.getInt32(pos + 20, true);
+    const secNameBytes = smDecomp.subarray(pos + 32, pos + 96);
+    const nullIdx = secNameBytes.indexOf(0);
+    const secName = String.fromCharCode(...secNameBytes.subarray(0, nullIdx >= 0 ? nullIdx : 64));
+    pos += 96;
+
+    const fullBuf = new Uint8Array(Math.max(totalSecSize, pageCount * maxDecomp));
+    for (let p = 0; p < pageCount; p++) {
+      const pNum = smView.getInt32(pos, true);
+      const pCompSize = smView.getInt32(pos + 4, true);
+      const pStartOff = smView.getUint32(pos + 8, true);
+      pos += 16;
+
+      const pg = pageSeekers.get(pNum);
+      assert.ok(pg, `${label}: страница ${pNum} секции ${secName} отсутствует в PageMap`);
+      const hdr = bytes.slice(pg.seeker, pg.seeker + 32);
+      const mask = (0x4164536b ^ pg.seeker) | 0;
+      const maskBytes = new Uint8Array(4);
+      new DataView(maskBytes.buffer).setInt32(0, mask, true);
+      for (let i = 0; i < 32; i++) {
+        hdr[i] ^= maskBytes[i % 4];
+      }
+      const hdrView = new DataView(hdr.buffer);
+      assert.equal(hdrView.getInt32(0, true), 0x4163043b, `${label}: заголовок страницы ${pNum} повреждён`);
+      const hdrCompSize = hdrView.getInt32(8, true);
+      assert.equal(hdrCompSize, pCompSize, `${label}: несовпадение размера сжатой страницы ${pNum}`);
+      const storedHeaderCrc = hdrView.getUint32(24, true);
+      const storedDataOda = hdrView.getUint32(28, true);
+      const dataStart = pg.seeker + 32;
+      const calcOda = DwgCheckSumCalculator.calculate(0, bytes, dataStart, hdrCompSize);
+      assert.equal(calcOda, storedDataOda, `${label}: неверный data ODA checksum на странице ${pNum}`);
+
+      hdr[24] = 0;
+      hdr[25] = 0;
+      hdr[26] = 0;
+      hdr[27] = 0;
+      const calcHdrCrc = DwgCheckSumCalculator.calculate(calcOda, hdr, 0, 32);
+      assert.equal(calcHdrCrc, storedHeaderCrc, `${label}: неверный header checksum на странице ${pNum}`);
+
+      if (compressedCode === 2) {
+        const decompPage = DwgLZ77AC18Decompressor.decompress(bytes, dataStart, maxDecomp);
+        fullBuf.set(decompPage.subarray(0, Math.min(decompPage.length, fullBuf.length - pStartOff)), pStartOff);
+      } else {
+        const rawSlice = bytes.subarray(dataStart, dataStart + hdrCompSize);
+        fullBuf.set(rawSlice.subarray(0, Math.min(rawSlice.length, fullBuf.length - pStartOff)), pStartOff);
+      }
+    }
+    sections.set(secName, fullBuf.subarray(0, totalSecSize));
+  }
+
+  // Проверяем CRC-16 и сентинелы AcDb:Header и AcDb:Classes
+  for (const secName of [DwgSectionDefinition.header, DwgSectionDefinition.classes]) {
+    const sec = sections.get(secName);
+    assert.ok(sec && sec.length > 40, `${label}: секция ${secName} отсутствует`);
+    const startSentinel = DwgSectionDefinition.startSentinels.get(secName)!;
+    const endSentinel = DwgSectionDefinition.endSentinels.get(secName)!;
+    assert.deepEqual(sec.subarray(0, 16), startSentinel, `${label}: неверный start sentinel ${secName}`);
+    const secView = new DataView(sec.buffer, sec.byteOffset, sec.byteLength);
+    const dataLen = secView.getInt32(16, true);
+    // Для AC1024 с maintenanceVersion > 3 после size идут 4 байта
+    const headerSize = 4 + 4;
+    const payloadEnd = 16 + headerSize + dataLen;
+    const calcCrc = CRC8StreamHandler.getCRCValue(0xc0c1, sec, 16, headerSize + dataLen);
+    const storedCrc = secView.getUint16(payloadEnd, true);
+    assert.equal(storedCrc, calcCrc, `${label}: неверный CRC-16 секции ${secName}`);
+    assert.deepEqual(
+      sec.subarray(payloadEnd + 2, payloadEnd + 18),
+      endSentinel,
+      `${label}: неверный end sentinel ${secName}`
+    );
+  }
+
+  // Проверяем AcDb:Handles (чанки, CRC-16 и карту хендлов)
+  const handlesSec = sections.get(DwgSectionDefinition.handles);
+  assert.ok(handlesSec && handlesSec.length > 4, `${label}: секция AcDb:Handles отсутствует`);
+  const handleOffsets = new Map<number, number>();
+  let hp = 0;
+  let sawTerminatorChunk = false;
+  while (hp < handlesSec.length) {
+    const chunkLen = (handlesSec[hp] << 8) | handlesSec[hp + 1];
+    assert.ok(chunkLen >= 2, `${label}: некорректный chunkLen в AcDb:Handles`);
+    const calcCrc = CRC8StreamHandler.getCRCValue(0xc0c1, handlesSec, hp, chunkLen);
+    const storedHandleCrc: number = (handlesSec[hp + chunkLen] << 8) | handlesSec[hp + chunkLen + 1];
+    assert.equal(storedHandleCrc, calcCrc, `${label}: неверный CRC-16 чанка AcDb:Handles`);
+    if (chunkLen === 2) {
+      sawTerminatorChunk = true;
+      hp += 4;
+      break;
+    }
+    let cur = hp + 2;
+    const chunkEnd = hp + chunkLen;
+    let lastHandle = 0;
+    let lastOffset = 0;
+    while (cur < chunkEnd) {
+      let hDelta = 0;
+      let shift = 0;
+      while (true) {
+        const b = handlesSec[cur++];
+        hDelta |= (b & 0x7f) << shift;
+        if ((b & 0x80) === 0) break;
+        shift += 7;
+      }
+      let oDelta = 0;
+      let oShift = 0;
+      let neg = false;
+      while (true) {
+        const b = handlesSec[cur++];
+        if ((b & 0x80) !== 0) {
+          oDelta |= (b & 0x7f) << oShift;
+          oShift += 7;
+        } else {
+          neg = (b & 0x40) !== 0;
+          oDelta |= (b & 0x3f) << oShift;
+          break;
+        }
+      }
+      if (neg) oDelta = -oDelta;
+      lastHandle += hDelta;
+      lastOffset += oDelta;
+      handleOffsets.set(lastHandle, lastOffset);
+    }
+    hp += chunkLen + 2;
+  }
+  assert.ok(sawTerminatorChunk, `${label}: отсутствует завершающий чанк в AcDb:Handles`);
+  assert.ok(handleOffsets.size > 15, `${label}: слишком мало записей в AcDb:Handles`);
+
+  // Проверяем CRC-16 каждой отдельной записи объекта в AcDb:AcDbObjects
+  const objsSec = sections.get(DwgSectionDefinition.acDbObjects);
+  assert.ok(objsSec && objsSec.length > 4, `${label}: секция AcDb:AcDbObjects отсутствует`);
+  const objsView = new DataView(objsSec.buffer, objsSec.byteOffset, objsSec.byteLength);
+  assert.equal(objsView.getInt32(0, true), 0x0dca, `${label}: заголовок AcDb:AcDbObjects должен начинаться с 0x0DCA`);
+
+  for (const [handle, offset] of handleOffsets) {
+    let p = offset;
+    const b0 = objsSec[p++];
+    const b1 = objsSec[p++];
+    let objSize: number;
+    if ((b1 & 0x80) === 0) {
+      objSize = b0 | (b1 << 8);
+    } else {
+      const b2 = objsSec[p++];
+      const b3 = objsSec[p++];
+      objSize = b0 | ((b1 & 0x7f) << 8) | (b2 << 15) | (b3 << 23);
+    }
+    assert.ok(objSize > 0, `${label}: нулевой размер объекта handle=${handle}`);
+    // Пропускаем MC (sizeb) для R2010+
+    while ((objsSec[p++] & 0x80) !== 0) {
+      // continue reading modular char
+    }
+    const headerLen = p - offset;
+    const calcObjCrc = CRC8StreamHandler.getCRCValue(0xc0c1, objsSec, offset, headerLen + objSize);
+    const storedObjCrc = objsView.getUint16(offset + headerLen + objSize, true);
+    assert.equal(storedObjCrc, calcObjCrc, `${label}: CRC-16 объекта handle=${handle} не совпадает`);
+  }
+}
+
+test('Экспорт чертежей в AutoCAD (.dwg AC1024): строгая бинарная валидация ODA и чтение DwgReader (Лист А3 + 7 схем)', () => {
   const calc = calculateCoursework(KHABAROVSK_DM_CIPHER);
   const a3Svg = generateA3CourseworkSheetSvg(calc, 'light');
   const a3Dwg = buildCourseworkDwgBuffer(a3Svg, 420);
 
   assert.ok(a3Dwg.byteLength > 10000, 'Файл Листа А3 .dwg должен содержать векторную геометрию');
-  assert.equal(String.fromCharCode(...a3Dwg.slice(0, 6)), 'AC1021');
+  verifyStrictOdaAc1024Binary(a3Dwg, 'Лист А3');
 
-  const parsedA3 = new DwgReader(a3Dwg.slice().buffer).read();
+  const strictConfig = new DwgReaderConfiguration();
+  strictConfig.crcCheck = true;
+  strictConfig.failsafe = false;
+  const parsedA3 = DwgReader.readFromStreamWithConfig(a3Dwg.slice().buffer, strictConfig);
+
+  assert.equal((parsedA3.header?.codePage || '').toLowerCase(), 'ansi_1251');
+  assert.ok((parsedA3.modelSpace?.layout?.handle ?? 0) > 0, 'ModelSpace должен быть привязан к Layout');
+  assert.ok((parsedA3.paperSpace?.layout?.handle ?? 0) > 0, 'PaperSpace должен быть привязан к Layout');
+  assert.ok([...(parsedA3.layouts ?? [])].length >= 2, 'В документе должны присутствовать Model и Layout1');
+  const paperMinLim = parsedA3.paperSpace!.layout!.minLimits;
+  const paperMaxLim = parsedA3.paperSpace!.layout!.maxLimits;
+  assert.ok(
+    paperMinLim.x !== paperMaxLim.x || paperMinLim.y !== paperMaxLim.y,
+    'Layout.maxLimits должен отличаться от minLimits (исправление бага acad-ts)'
+  );
+
   const entities = [...(parsedA3.entities ?? [])];
   assert.ok(entities.length > 80, `Ожидалось > 80 CAD-примитивов на Листе А3, получено ${entities.length}`);
+  const maxEntityHandle = entities.reduce((m, e) => Math.max(m, e.handle), 0);
+  assert.ok((parsedA3.header?.handleSeed ?? 0) > maxEntityHandle, 'header.handleSeed должен превышать максимальный handle');
+
   const textValues = entities
     .filter((e) => e.objectName === 'TEXT')
     .map((e) => (e as { value?: string }).value || '');
@@ -464,8 +744,12 @@ test('Экспорт чертежей в AutoCAD (.dwg AC1021): Лист А3 Е�
     textValues.some((v) => v.includes('Курсовая работа')),
     'В DWG должна присутствовать основная надпись ЕСКД'
   );
+  assert.ok(
+    textValues.some((v) => v.includes('³') || v.includes('∑') || v.includes('°')),
+    'В DWG должны сохраняться инженерные спецсимволы UTF-16LE (³, ∑, °)'
+  );
 
-  for (const gen of [
+  for (const [idx, gen] of [
     generateWindRoseOnlySvg,
     generateWindRoseSzzSvg,
     generateBoilerProcessSvg,
@@ -473,10 +757,10 @@ test('Экспорт чертежей в AutoCAD (.dwg AC1021): Лист А3 Е�
     generateDispersionProfileSvg,
     generateTransversePlanSvg,
     generateEconomicsChartSvg,
-  ]) {
+  ].entries()) {
     const dwgBytes = buildCourseworkDwgBuffer(gen(calc, 'light'));
-    assert.equal(String.fromCharCode(...dwgBytes.slice(0, 6)), 'AC1021');
-    const doc = new DwgReader(dwgBytes.slice().buffer).read();
+    verifyStrictOdaAc1024Binary(dwgBytes, `График #${idx + 1}`);
+    const doc = DwgReader.readFromStreamWithConfig(dwgBytes.slice().buffer, strictConfig);
     assert.ok([...(doc.entities ?? [])].length >= 10);
   }
 });
