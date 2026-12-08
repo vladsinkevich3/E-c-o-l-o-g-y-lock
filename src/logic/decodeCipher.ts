@@ -21,6 +21,7 @@ import {
 } from '../data/ecologyCatalog';
 
 export interface EcologyEconomicsOverrides {
+  currencyUnit?: 'u.e.' | 'BYN'; // Единицы измерения экономики: 'BYN' или 'у.е.'
   gamma?: number; // Удельный экономический ущерб γ, у.е./усл.т (по умолч. 2.4)
   delta?: number; // Коэффициент относительной опасности территории δ (табл. 6.17, по умолч. 0.4)
   zoneId?: string;

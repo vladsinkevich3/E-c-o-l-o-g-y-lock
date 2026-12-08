@@ -173,6 +173,7 @@ export interface FullCourseworkCalculation {
   fuel: FuelSpec;
   furnace: FurnaceSpec;
   collector: AshCollectorSpec;
+  currencyUnit: 'u.e.' | 'BYN';
   inputs: {
     fuelAnnual: number; // Bт, т/год (или тыс.м³/год для газа)
     operatingHours: number; // τ, ч/год
@@ -1014,6 +1015,7 @@ export function calculateCoursework(cipher: DecodedCipher): FullCourseworkCalcul
     fuel,
     furnace,
     collector,
+    currencyUnit: econOv.currencyUnit ?? 'u.e.',
     inputs: {
       fuelAnnual,
       operatingHours,

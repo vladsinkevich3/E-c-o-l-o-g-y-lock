@@ -15,6 +15,7 @@ import {
   Coins,
   Factory,
   AlertCircle,
+  Shield,
 } from 'lucide-react';
 import {
   DecodedCipher,
@@ -46,7 +47,7 @@ interface CalculationOverridesEditorProps {
   isBasementLocked?: boolean;
 }
 
-type EditorTab = 'source' | 'climate' | 'fuel' | 'norms' | 'economics';
+type EditorTab = 'source' | 'climate' | 'fuel' | 'norms' | 'economics' | 'stamp';
 
 export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProps> = ({
   isOpen,
@@ -129,6 +130,16 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
     val: CalculationOverrides[K] | undefined
   ) => {
     updateOverrideFields({ [field]: val } as Partial<CalculationOverrides>);
+  };
+
+  const updateDirectCipherField = <K extends keyof DecodedCipher>(
+    field: K,
+    val: DecodedCipher[K]
+  ) => {
+    onUpdateCipher({
+      ...cipher,
+      [field]: val,
+    });
   };
 
   const updateEconField = <K extends keyof EcologyEconomicsOverrides>(
@@ -238,6 +249,7 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
               { id: 'fuel', label: '3. Топливо, топка, очистка', icon: Flame },
               { id: 'norms', label: '4. ПДК, фон и F (ОНД-86)', icon: Filter },
               { id: 'economics', label: '5. Экономика (разд. 6–7)', icon: Coins },
+              { id: 'stamp', label: '6. Штамп и титул', icon: Shield },
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -761,6 +773,17 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
+                  <label className="text-[11px] text-slate-400 block">Валюта / Единицы экономики:</label>
+                  <select
+                    value={econ.currencyUnit ?? 'u.e.'}
+                    onChange={(e) => updateEconField('currencyUnit', e.target.value as 'u.e.' | 'BYN')}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                  >
+                    <option value="u.e.">Условные единицы (у.е.)</option>
+                    <option value="BYN">Белорусские рубли (BYN)</option>
+                  </select>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
                   <label className="text-[11px] text-slate-400 block">Удельный ущерб γ, у.е./усл.т:</label>
                   <NumericInput
                     allowEmpty
@@ -903,6 +926,76 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                     onChange={(v) => updateEconField('normEfficiency', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono"
                   />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 6: Штамп и титул */}
+          {activeTab === 'stamp' && (
+            <div className="space-y-4">
+              <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                <div className="font-bold text-slate-200">
+                  Реквизиты штампа чертежа и титульного листа (доступны всегда, не блокируются)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-slate-400 block">ФИО студента:</label>
+                    <input
+                      type="text"
+                      value={cipher.studentName ?? ''}
+                      onChange={(e) => updateDirectCipherField('studentName', e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-slate-400 block">Учебная группа:</label>
+                    <input
+                      type="text"
+                      value={cipher.groupName ?? ''}
+                      onChange={(e) => updateDirectCipherField('groupName', e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-slate-400 block">Преподаватель / Руководитель:</label>
+                    <input
+                      type="text"
+                      value={cipher.reviewerName ?? ''}
+                      onChange={(e) => updateDirectCipherField('reviewerName', e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-slate-400 block">Учебный год:</label>
+                    <input
+                      type="text"
+                      value={cipher.academicYear ?? ''}
+                      onChange={(e) => updateDirectCipherField('academicYear', e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-slate-400 block">Шифр задания (код):</label>
+                    <input
+                      type="text"
+                      value={cipher.taskCipherCode ?? ''}
+                      onChange={(e) => updateDirectCipherField('taskCipherCode', e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-slate-400 block">Тип объекта:</label>
+                    <select
+                      value={cipher.buildingType ?? 'Котельная'}
+                      onChange={(e) => updateDirectCipherField('buildingType', e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
+                    >
+                      <option value="Котельная">Котельная</option>
+                      <option value="Промкотельная">Промкотельная</option>
+                      <option value="ТЭЦ">ТЭЦ</option>
+                    </select>
+                  </div>
                 </div>
               </div>
             </div>

@@ -881,6 +881,7 @@ export function generateA3CourseworkSheetSvg(
   const barStep = 76;
   const barW = 42;
 
+  const currencyLabel = calc.currencyUnit === 'BYN' ? 'BYN' : 'у.е.';
   const econBarsSvg = barItems
     .map((b, idx) => {
       const bx = barStartX + idx * barStep;
@@ -890,7 +891,7 @@ export function generateA3CourseworkSheetSvg(
           : Math.max(0.08, Math.pow(Math.log10(1 + b.val) / Math.log10(1 + maxBarVal), 1.35));
       const bh = Math.round(maxBarH * Math.min(1, ratio));
       const by = barBaseY - bh;
-      const labelStr = `${formatA3Money(b.val)} у.е.`;
+      const labelStr = `${formatA3Money(b.val)} ${currencyLabel}`;
       // Чтобы подписи соседних высоких столбцов не накладывались, чередуем смещение по вертикали при необходимости
       const yOffset = idx % 2 === 0 ? -10 : -22;
       return `
@@ -1092,8 +1093,8 @@ export function generateA3CourseworkSheetSvg(
     <text x="615" y="1022">Зр — затраты на текущий ремонт</text>
     <text x="615" y="1046">Зэ — энергетические затраты</text>
     <text x="615" y="1070">Зт — общие текущие затраты</text>
-    <text x="615" y="1094">Упред = ${formatA3Money(section6.preventedDamage)} у.е./год</text>
-    <text x="615" y="1118">Эх = ${formatA3Money(section7.E_h)} у.е./год</text>
+    <text x="615" y="1094">Упред = ${formatA3Money(section6.preventedDamage)} ${currencyLabel}/год</text>
+    <text x="615" y="1118">Эх = ${formatA3Money(section7.E_h)} ${currencyLabel}/год</text>
   </g>
 
   <!-- ==================== 6. ОСНОВНАЯ НАДПИСЬ ГОСТ 2.104-2006 (ФОРМА 1) ==================== -->

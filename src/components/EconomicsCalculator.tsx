@@ -77,6 +77,8 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
     ? cipher.overrides?.economicsOverrides || {}
     : draftOverrides.economicsOverrides || cipher.overrides?.economicsOverrides || {};
 
+  const currencyLabel = activeEconOv.currencyUnit === 'BYN' ? 'BYN' : 'у.е.';
+
   const isDirty = useMemo(() => {
     const cur = JSON.stringify(cipher.overrides?.economicsOverrides || {});
     const dr = JSON.stringify(draftOverrides.economicsOverrides || {});
@@ -125,19 +127,19 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
           <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
             <div className="text-slate-400 text-[11px]">Демо-ориентир (Упред)</div>
             <div className="text-sky-400 font-bold font-mono mt-1">
-              {section6.preventedDamage.toFixed(1)} у.е./год
+              {section6.preventedDamage.toFixed(1)} {currencyLabel}/год
             </div>
           </div>
           <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
             <div className="text-slate-400 text-[11px]">Текущие затраты (Зтек)</div>
             <div className="text-amber-300 font-bold font-mono mt-1">
-              {section7.Z_tek.toFixed(1)} у.е./год
+              {section7.Z_tek.toFixed(1)} {currencyLabel}/год
             </div>
           </div>
           <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
             <div className="text-slate-400 text-[11px]">Эффект (Эх)</div>
             <div className="text-emerald-400 font-bold font-mono mt-1">
-              {section7.E_h.toFixed(1)} у.е./год
+              {section7.E_h.toFixed(1)} {currencyLabel}/год
             </div>
           </div>
         </div>
@@ -207,10 +209,10 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
           <div className="text-xs text-slate-400">Предотвращённый ущерб Упред</div>
           <div className="text-xl font-bold font-mono text-sky-400 mt-1">
             {section6.preventedDamage.toFixed(1)}{' '}
-            <span className="text-xs font-normal text-slate-400">у.е./год</span>
+            <span className="text-xs font-normal text-slate-400">{currencyLabel}/год</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Было {section6.sumTotalDamage_noCleanup.toFixed(0)} → стало {section6.sumTotalDamage_actual.toFixed(0)} у.е.
+            Было {section6.sumTotalDamage_noCleanup.toFixed(0)} → стало {section6.sumTotalDamage_actual.toFixed(0)} {currencyLabel}
           </div>
         </div>
 
@@ -218,10 +220,10 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
           <div className="text-xs text-slate-400">Эксплуатационные затраты Зтек</div>
           <div className="text-xl font-bold font-mono text-amber-300 mt-1">
             {section7.Z_tek.toFixed(1)}{' '}
-            <span className="text-xs font-normal text-slate-400">у.е./год</span>
+            <span className="text-xs font-normal text-slate-400">{currencyLabel}/год</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Nу = {section7.N_u_kW.toFixed(2)} кВт · Зкап = {section7.Z_cap} у.е.
+            Nу = {section7.N_u_kW.toFixed(2)} кВт · Зкап = {section7.Z_cap} {currencyLabel}
           </div>
         </div>
 
@@ -229,7 +231,7 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
           <div className="text-xs text-slate-400">Общий эффект Эо</div>
           <div className="text-xl font-bold font-mono text-white mt-1">
             {section7.E_o.toFixed(1)}{' '}
-            <span className="text-xs font-normal text-slate-400">у.е./год</span>
+            <span className="text-xs font-normal text-slate-400">{currencyLabel}/год</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
             Срок окупаемости: {section7.paybackYears !== null ? `${section7.paybackYears.toFixed(2)} г.` : '—'}
@@ -244,7 +246,7 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
             }`}
           >
             {section7.E_h.toFixed(1)}{' '}
-            <span className="text-xs font-normal text-slate-400">у.е./год</span>
+            <span className="text-xs font-normal text-slate-400">{currencyLabel}/год</span>
           </div>
           <div className="text-[11px] mt-1 flex items-center gap-1">
             {section7.isEconomicallyEffective ? (
@@ -283,6 +285,18 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
           </div>
 
           <div className="space-y-1">
+            <label className="text-slate-400 block">Валюта</label>
+            <select
+              value={activeEconOv.currencyUnit ?? 'u.e.'}
+              onChange={(e) => patchEcon({ currencyUnit: e.target.value as 'u.e.' | 'BYN' })}
+              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white"
+            >
+              <option value="u.e.">у.е.</option>
+              <option value="BYN">BYN</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
             <label className="text-slate-400 block">δ территории</label>
             <NumericInput
               value={activeEconOv.delta ?? section6.delta}
@@ -294,7 +308,7 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="text-slate-400 block">γ, у.е./т</label>
+            <label className="text-slate-400 block">γ, {currencyLabel}/т</label>
             <NumericInput
               value={activeEconOv.gamma ?? section6.gamma}
               min={0.1}
@@ -305,7 +319,7 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="text-slate-400 block">Сэ, у.е./кВт·ч</label>
+            <label className="text-slate-400 block">Сэ, {currencyLabel}/кВт·ч</label>
             <NumericInput
               value={activeEconOv.electricityPrice ?? section7.electricityPrice}
               min={0.01}
@@ -316,7 +330,7 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="text-slate-400 block">Зкап, у.е.</label>
+            <label className="text-slate-400 block">Зкап, {currencyLabel}</label>
             <NumericInput
               value={activeEconOv.collectorCapitalCost ?? section7.Z_cap}
               min={0}
@@ -342,7 +356,7 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
       {/* Таблица 6.1: Экономический ущерб, налоги и штрафы */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
         <h3 className="text-sm font-bold text-white">
-          Таблица 6.1. Расчёт экономического ущерба, налогов и штрафов (у.е./год)
+          Таблица 6.1. Расчёт экономического ущерба, налогов и штрафов ({currencyLabel}/год)
         </h3>
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left border-collapse">
@@ -422,16 +436,16 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
                 {[
                   ['КПД улавливания твёрдых частиц', 'ηз', `${(collector.etaAsh * 100).toFixed(1)}`, '%'],
                   ['Гидравлическое сопротивление', 'ΔP', `${collector.deltaP.toFixed(0)}`, 'Па'],
-                  ['Капитальные вложения на газоочистку', 'Зкап', `${section7.Z_cap.toFixed(0)}`, 'у.е.'],
+                  ['Капитальные вложения на газоочистку', 'Зкап', `${section7.Z_cap.toFixed(0)}`, currencyLabel],
                   ['Установленная мощность вентилятора', 'Nу', `${section7.N_u_kW.toFixed(2)}`, 'кВт'],
                   ['Годовой расход электроэнергии', 'Nг', `${section7.N_g_kWh.toFixed(0)}`, 'кВт·ч/год'],
-                  ['Затраты на электроэнергию', 'Зэ', `${section7.Z_e.toFixed(1)}`, 'у.е./год'],
-                  ['Амортизационные отчисления', 'За', `${section7.Z_a.toFixed(1)}`, 'у.е./год'],
-                  ['Затраты на текущий ремонт', 'Зр', `${section7.Z_r.toFixed(1)}`, 'у.е./год'],
-                  ['Суммарные эксплуатационные затраты', 'Зтек', `${section7.Z_tek.toFixed(1)}`, 'у.е./год'],
-                  ['Предотвращённый экономический ущерб', 'Упред', `${section6.preventedDamage.toFixed(1)}`, 'у.е./год'],
-                  ['Общий экономический эффект', 'Эо', `${section7.E_o.toFixed(1)}`, 'у.е./год'],
-                  ['Хозрасчётный экономический эффект', 'Эх', `${section7.E_h.toFixed(1)}`, 'у.е./год'],
+                  ['Затраты на электроэнергию', 'Зэ', `${section7.Z_e.toFixed(1)}`, `${currencyLabel}/год`],
+                  ['Амортизационные отчисления', 'За', `${section7.Z_a.toFixed(1)}`, `${currencyLabel}/год`],
+                  ['Затраты на текущий ремонт', 'Зр', `${section7.Z_r.toFixed(1)}`, `${currencyLabel}/год`],
+                  ['Суммарные эксплуатационные затраты', 'Зтек', `${section7.Z_tek.toFixed(1)}`, `${currencyLabel}/год`],
+                  ['Предотвращённый экономический ущерб', 'Упред', `${section6.preventedDamage.toFixed(1)}`, `${currencyLabel}/год`],
+                  ['Общий экономический эффект', 'Эо', `${section7.E_o.toFixed(1)}`, `${currencyLabel}/год`],
+                  ['Хозрасчётный экономический эффект', 'Эх', `${section7.E_h.toFixed(1)}`, `${currencyLabel}/год`],
                   [
                     'Срок окупаемости капвложений',
                     'Ток',
@@ -473,12 +487,12 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
               <b className="text-white">{section7.N_u_kW.toFixed(2)} кВт</b>
             </div>
             <div>
-              Зэ = {section7.N_g_kWh.toFixed(0)} · {section7.electricityPrice} = {section7.Z_e.toFixed(1)} у.е.; За ={' '}
-              {section7.Z_a.toFixed(1)} у.е.; Зр = {section7.Z_r.toFixed(1)} у.е.
+              Зэ = {section7.N_g_kWh.toFixed(0)} · {section7.electricityPrice} = {section7.Z_e.toFixed(1)} {currencyLabel}; За ={' '}
+              {section7.Z_a.toFixed(1)} {currencyLabel}; Зр = {section7.Z_r.toFixed(1)} {currencyLabel}
             </div>
             <div>
-              Зтек = {section7.Z_tek.toFixed(1)} у.е./год; Эо = {section7.E_o.toFixed(1)} у.е./год;{' '}
-              <b className="text-emerald-400">Эх = {section7.E_h.toFixed(1)} у.е./год</b>
+              Зтек = {section7.Z_tek.toFixed(1)} {currencyLabel}/год; Эо = {section7.E_o.toFixed(1)} {currencyLabel}/год;{' '}
+              <b className="text-emerald-400">Эх = {section7.E_h.toFixed(1)} {currencyLabel}/год</b>
             </div>
           </div>
         </div>
