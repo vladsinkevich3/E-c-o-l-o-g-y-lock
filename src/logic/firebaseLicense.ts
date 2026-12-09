@@ -53,6 +53,56 @@ import {
   dispatchLicenseChangeEvent,
 } from './license';
 
+
+// CENTRAL_STRICT_ACCESS_HELPER_V1
+function hasCentralGranularAccess(
+  data: Record<string, unknown>,
+  scope: string
+): { allowed: boolean; isMasterForApp: boolean } {
+  const targetApp = 'ecology';
+  const masterApps = Array.isArray(data.masterApps) ? (data.masterApps as string[]) : null;
+  const isMasterForApp = masterApps
+    ? masterApps.includes(targetApp)
+    : Boolean(data.isMaster);
+
+  if (isMasterForApp) {
+    return { allowed: true, isMasterForApp: true };
+  }
+
+  const calcs =
+    data.enabledCalculations && typeof data.enabledCalculations === 'object'
+      ? (data.enabledCalculations as Record<string, unknown>)
+      : null;
+  if (calcs) {
+    const wantedCalc = scope === 'basement' ? 'ecology_2' : 'ecology_1';
+    if (wantedCalc in calcs) {
+      return { allowed: Boolean(calcs[wantedCalc]), isMasterForApp: false };
+    }
+    if ('ecology_1' in calcs || 'ecology_2' in calcs) {
+      return {
+        allowed: Boolean(calcs['ecology_1'] || calcs['ecology_2']),
+        isMasterForApp: false,
+      };
+    }
+  }
+
+  const mods =
+    data.allowedModules && typeof data.allowedModules === 'object' && !Array.isArray(data.allowedModules)
+      ? (data.allowedModules as Record<string, unknown>)
+      : null;
+  if (mods) {
+    const wantedMod = scope === 'basement' ? 'calc_4' : 'calc_3';
+    if (wantedMod in mods) {
+      return { allowed: Boolean(mods[wantedMod]), isMasterForApp: false };
+    }
+  }
+
+  return {
+    allowed: data.scope === scope,
+    isMasterForApp: false,
+  };
+}
+
 const LICENSES_COL = 'licenses';
 const ADMIN_LICENSES_COL = 'admin_licenses';
 
@@ -70,6 +120,9 @@ interface CloudLicenseStateDoc {
   cipherSnapshot?: DecodedCipher | null;
   basementOverrides?: Partial<CalculationOverrides> | null;
   isMaster?: boolean;
+  masterApps?: string[];
+  enabledCalculations?: Record<string, boolean>;
+  allowedModules?: Record<string, boolean>;
   adminRevision: number;
   createdBy: string;
   createdAt?: Timestamp | null;
@@ -135,16 +188,18 @@ export async function activateLicenseWithCloud(
     const docPath = `${LICENSES_COL}/${keyHash}`;
     try {
       const snap = await getDoc(doc(db, LICENSES_COL, keyHash));
+      if (!snap.exists()) {
+        return {
+          success: false,
+          message: 'Ключ не найден в Едином Центре Лицензий. Проверьте правильность ввода.',
+        };
+      }
       if (snap.exists()) {
         const data = snap.data() as CloudLicenseStateDoc;
-        if (data.appDomain === 'teplofizika') {
-          return {
-            success: false,
-            message: 'Этот ключ относится к разделу «Теплофизика» и не действует в «Инженерной экологии».',
-          };
+        /* Единый ключ Центра поддерживается напрямую через enabledCalculations/masterApps */;
         }
-        const isKeyMaster = Boolean(data.isMaster);
-
+        const centralAccess = hasCentralGranularAccess(data as unknown as Record<string, unknown>, scope);
+        const isKeyMaster = centralAccess.isMasterForApp;
         if (data.active === false) {
           return {
             success: false,
@@ -152,11 +207,12 @@ export async function activateLicenseWithCloud(
             message: 'Эта лицензия отключена администратором. Обратитесь к администратору.',
           };
         }
-
-        if (data.scope !== scope && !isKeyMaster) {
+        if (!centralAccess.allowed) {
           return {
             success: false,
-            message: `Этот ключ предназначен для области «${SCOPES_INFO[data.scope].title}», а не «${SCOPES_INFO[scope].title}».`,
+            message: 'Для этого ключа не открыт доступ к выбранному расчёту в Едином Центре Лицензий.',
+          };
+        }», а не «${SCOPES_INFO[scope].title}».`,
           };
         }
 
@@ -289,7 +345,7 @@ export async function activateLicenseWithCloud(
       const { isOffline } = isPermissionOrOfflineError(err);
       if (isOffline) {
         // Оффлайн: разрешаем встроенные или уже известные локальные ключи
-        if (VALID_HASHES[scope].has(keyHash) || BUILT_IN_KEYS.some((b) => b.hash === keyHash)) {
+        if (getSavedKeySnapshot(keyHash)) {
           return activateLicenseLocal(scope, trimmed);
         }
         return {
@@ -301,8 +357,11 @@ export async function activateLicenseWithCloud(
     }
   }
 
-  // Запасной путь: встроенные 10 тестовых ключей и локальный реестр
-  return activateLicenseLocal(scope, trimmed);
+  // STRICT_CENTRAL_MISS_RETURN: локальные встроенные ключи отключены
+  return {
+    success: false,
+    message: 'Ключ не найден в Едином Центре Лицензий. Проверьте правильность ключа или подключение к интернету.',
+  };
 }
 
 // Дебаунс-таймеры для тюнинга разрешённых параметров (экономия квоты записи Firestore)
@@ -409,12 +468,21 @@ export function subscribeToActiveLicenseCloud(
     ref,
     (snap) => {
       if (!snap.exists()) {
-        // Встроенный ключ может быть ещё не импортирован в Firestore — не сбрасываем его
+        if (!snap.metadata?.fromCache) {
+          clearLicense(scope);
+          callbacks.onRevoked();
+        }
         return;
       }
       const data = snap.data() as CloudLicenseStateDoc;
 
       if (data.active === false) {
+        clearLicense(scope);
+        callbacks.onRevoked();
+        return;
+      }
+      const centralCheck = hasCentralGranularAccess(data as unknown as Record<string, unknown>, scope);
+      if (!centralCheck.allowed) {
         clearLicense(scope);
         callbacks.onRevoked();
         return;
