@@ -5,8 +5,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  KeyRound,
+import {KeyRound,
   CheckCircle2,
   AlertTriangle,
   X,
@@ -18,6 +17,7 @@ import {
   Eye,
   EyeOff,
   Crown,
+  Send,
 } from 'lucide-react';
 import {
   ActivationResult,
@@ -37,6 +37,7 @@ interface LicenseModalProps {
   initialScope?: LicenseScope;
   onClose: () => void;
   onSuccess?: (scope: LicenseScope, result: ActivationResult) => void;
+  onOpenChangeRequest?: (scope: LicenseScope) => void;
 }
 
 export const LicenseModal: React.FC<LicenseModalProps> = ({
@@ -44,6 +45,7 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
   initialScope = 'cipher',
   onClose,
   onSuccess,
+  onOpenChangeRequest,
 }) => {
   const [activeScope, setActiveScope] = useState<LicenseScope>(initialScope);
   const [licenseStatus, setLicenseStatus] = useState<LicenseStatus>(() => getLicenseStatus());
@@ -389,6 +391,21 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
               </div>
             )}
 
+            {isCurrentActive && !isMaster && onOpenChangeRequest && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenChangeRequest(activeScope);
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs text-amber-300 hover:text-amber-200 hover:underline cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Запросить изменение у админа</span>
+                </button>
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
               {isCurrentActive ? (
                 <button
