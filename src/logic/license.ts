@@ -189,78 +189,7 @@ export interface BuiltInKeyDef {
   ownerName: string;
 }
 
-export const BUILT_IN_KEYS: BuiltInKeyDef[] = [
-  {
-    scope: 'cipher',
-    code: 'ECOL-DEMO-2026-E1',
-    hash: 'dd9100e37edcc9df93b998c302ad936b6061a070d89824be5daa949c03d9e8dd',
-    pairId: 'builtin-demo-1',
-    ownerName: 'Встроенный демо #1',
-  },
-  {
-    scope: 'basement',
-    code: 'ECOB-DEMO-2026-K1',
-    hash: '517616775c7e033e67bcd540d2d43ddbed4ac906158f904417ff6575f9c395b1',
-    pairId: 'builtin-demo-1',
-    ownerName: 'Встроенный демо #1',
-  },
-  {
-    scope: 'cipher',
-    code: 'BNTU-ECOL-PASS-7E',
-    hash: '48ca17a25082684da1de892906643a18a89b7add1d1aaf3def216e49fa57b4a7',
-    pairId: 'builtin-bntu-2',
-    ownerName: 'Встроенный БНТУ #2',
-  },
-  {
-    scope: 'basement',
-    code: 'BNTU-ECOB-PASS-8K',
-    hash: '5bb64029fe2961e999ec5808cb55d46b899a1cfc647093e284d56ebd409c08c3',
-    pairId: 'builtin-bntu-2',
-    ownerName: 'Встроенный БНТУ #2',
-  },
-  {
-    scope: 'cipher',
-    code: 'ECOL-MASTER-BY-99',
-    hash: 'b339900830fa95083975a7343b109394a35df0bc0664fb1122f30095ea91a567',
-    pairId: 'builtin-master-3',
-    ownerName: 'Встроенный #3',
-  },
-  {
-    scope: 'basement',
-    code: 'ECOB-ECON-KEY-3',
-    hash: '0a380e3fd05a7cb9ae256a42a8671eb38d207e6ecb55afb4e04f71108428252e',
-    pairId: 'builtin-master-3',
-    ownerName: 'Встроенный #3',
-  },
-  {
-    scope: 'cipher',
-    code: 'STUDENT-PRO-ECOL',
-    hash: '747e9b65cd86990bfcdeb5d2f11eebe38d4532dcd491c8a81fafe521838f9d3f',
-    pairId: 'builtin-pro-4',
-    ownerName: 'Встроенный PRO #4',
-  },
-  {
-    scope: 'basement',
-    code: 'STUDENT-PRO-ECOB',
-    hash: '2d88ddc18fbc66859da2449654fb472b874fe033c5e854c1a4636649a29cc1ef',
-    pairId: 'builtin-pro-4',
-    ownerName: 'Встроенный PRO #4',
-  },
-  {
-    scope: 'cipher',
-    code: 'TEST-ECOL',
-    hash: 'b1f6a9728492cbfde43171a0f8e47c0c50b947f3b6bea75becf36ae67d914979',
-    pairId: 'builtin-test-5',
-    ownerName: 'Тестовый ключ #5',
-  },
-  {
-    scope: 'basement',
-    code: 'TEST-ECOB',
-    hash: '39ba3237b071b96c9d5f14eb2f531e09bee90f534a2474eaf90ef7ccf6da02a0',
-    pairId: 'builtin-test-5',
-    ownerName: 'Тестовый ключ #5',
-  },
-];
+export const BUILT_IN_KEYS: BuiltInKeyDef[] = [] /* очищено: строгая проверка через Единый Центр (ecology) */;
 
 const STORAGE_KEYS: Record<LicenseScope, string> = {
   cipher: 'ecology_lic_cipher_v1',
@@ -990,11 +919,7 @@ export async function activateLicense(
 
   // Если ключ есть в локальном админ-реестре
   if (localRec) {
-    if (localRec.appDomain === 'teplofizika') {
-      return {
-        success: false,
-        message: 'Этот ключ относится к разделу «Теплофизика» и не действует в «Инженерной экологии».',
-      };
+    /* Единый ключ Центра поддерживается во всех расчётах Экологии */;
     }
     if (!localRec.active) {
       return {
