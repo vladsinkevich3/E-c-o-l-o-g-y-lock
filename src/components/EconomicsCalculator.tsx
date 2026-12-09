@@ -15,6 +15,7 @@ import {
   RotateCcw,
   CheckCircle2,
   AlertTriangle,
+  Send,
 } from 'lucide-react';
 import { FullCourseworkCalculation } from '../logic/calculations';
 import {
@@ -26,6 +27,7 @@ import { TERRITORY_ZONES } from '../data/ecologyCatalog';
 import { generateEconomicsChartSvg } from './EcologyDiagrams';
 import { SvgDiagramFrame } from './SvgDiagramFrame';
 import { NumericInput } from './NumericInput';
+import { LicenseScope } from '../logic/license';
 
 export const ECONOMICS_OVERRIDE_KEYS: ReadonlyArray<keyof CalculationOverrides> = [
   'economicsOverrides',
@@ -55,6 +57,7 @@ interface EconomicsCalculatorProps {
   isEconomicsLocked: boolean;
   onRequireEconomicsLicense: (msg?: string) => void;
   onOpenLicenseModal: () => void;
+  onOpenChangeRequest?: (scope?: LicenseScope) => void;
 }
 
 export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
@@ -70,6 +73,7 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
   isEconomicsLocked,
   onRequireEconomicsLicense,
   onOpenLicenseModal,
+  onOpenChangeRequest,
 }) => {
   const { section6, section7, collector } = calc;
 
@@ -200,6 +204,17 @@ export const EconomicsCalculator: React.FC<EconomicsCalculatorProps> = ({
             <Calculator className="w-4 h-4" />
             <span>{isEconomicsLocked ? 'Экономика рассчитана' : 'Рассчитать и зафиксировать'}</span>
           </button>
+          {isEconomicsLicensed && onOpenChangeRequest && (
+            <button
+              type="button"
+              data-testid="economics-change-request-btn"
+              onClick={() => onOpenChangeRequest('basement')}
+              className="px-3.5 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 border border-amber-500/40 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5 text-amber-300" />
+              <span>Запросить изменение</span>
+            </button>
+          )}
         </div>
       </div>
 
