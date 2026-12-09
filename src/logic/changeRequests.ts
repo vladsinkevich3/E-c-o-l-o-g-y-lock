@@ -3,17 +3,20 @@
  * SPDX-License-Identifier: Apache-2.0
  * Модуль заявок на изменение параметров и прав расчёта (Инженерная экология)
  * - Сохраняет локальную историю заявок в localStorage
- * - Отправляет заявки в Firebase Firestore (/change_requests) с appId='ecology' и status='pending'
+ * - Отправляет заявки в Firebase Firestore (/change_requests) с appId='ecology'
+ * - Поддерживает автоматическое одобрение заявок при включённом авто-ответе в Едином Центре
  * - Формирует быстрые ссылки уведомления администратора в Telegram и по Email
  */
 
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import type { DecodedCipher } from './decodeCipher';
 import {
   LicenseScope,
+  clearCalculationLock,
+  dispatchLicenseChangeEvent,
   getActiveKeyHash,
-  getLocalPairIdForKeyHash,
+  getSavedKeySnapshot,
 } from './license';
 import {
   CreatorContactInfo,
@@ -49,6 +52,8 @@ export interface EcologyChangeRequestRecord {
   requestedCalculations: string[];
   requestedChanges: EcologyChangeRequestItem[];
   status: EcologyChangeRequestStatus;
+  autoApproved?: boolean;
+  adminNote?: string;
   createdAt: string;
   source: 'cloud' | 'local';
 }
@@ -254,7 +259,7 @@ export async function submitEcologyChangeRequest(input: {
     getActiveKeyHash('basement') ||
     null;
   const pairId = activeHash
-    ? getLocalPairIdForKeyHash(activeHash) || activeHash.slice(0, 12)
+    ? getSavedKeySnapshot(activeHash)?.pairId || activeHash.slice(0, 12)
     : null;
   const keyPreview = activeHash ? `Ключ ${activeHash.slice(0, 8).toUpperCase()}…` : null;
   const cleanTg = (input.telegram || '').trim().slice(0, 64);
@@ -264,9 +269,27 @@ export async function submitEcologyChangeRequest(input: {
   const nowIso = new Date().toISOString();
 
   let syncedToCloud = false;
+  let isAutoApproved = false;
+  let autoAdminNote = '';
+
   if (db) {
     try {
-      await setDoc(doc(db, 'change_requests', id), {
+      if (activeHash) {
+        try {
+          const licSnap = await getDoc(doc(db, 'licenses', activeHash));
+          if (licSnap.exists()) {
+            const licData = licSnap.data() as Record<string, unknown>;
+            if (licData.active !== false && licData.autoApproveChangeRequests === true) {
+              isAutoApproved = true;
+              autoAdminNote = 'Автоматический ответ: заявка одобрена автоматически.';
+            }
+          }
+        } catch {
+          // ignore license check fallback
+        }
+      }
+
+      const cloudPayload: Record<string, unknown> = {
         id,
         appId: 'ecology',
         scope: input.scope,
@@ -288,11 +311,56 @@ export async function submitEcologyChangeRequest(input: {
           currentValue: c.currentValue,
           requestedValue: c.targetValue,
         })),
-        status: 'pending',
+        status: isAutoApproved ? 'approved' : 'pending',
+        autoApproved: isAutoApproved,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      };
+
+      if (isAutoApproved) {
+        cloudPayload.adminNote = autoAdminNote;
+        cloudPayload.adminComment = autoAdminNote;
+        cloudPayload.reviewedBy = 'auto_approve';
+        cloudPayload.resolvedBy = 'auto_approve';
+        cloudPayload.reviewedAt = serverTimestamp();
+        cloudPayload.resolvedAt = serverTimestamp();
+      }
+
+      await setDoc(doc(db, 'change_requests', id), cloudPayload);
       syncedToCloud = true;
+
+      const wantsUnlock =
+        cleanChanges.length === 0 || cleanChanges.some((c) => c.fieldKey !== 'permissions');
+      if (isAutoApproved && activeHash && wantsUnlock) {
+        try {
+          await updateDoc(doc(db, 'licenses', activeHash), {
+            locked: false,
+            lockedAt: null,
+            updatedAt: serverTimestamp(),
+          });
+        } catch {
+          // ignore remote unlock failure
+        }
+        try {
+          const touchesBasement =
+            input.scope === 'basement' ||
+            cleanChanges.some(
+              (c) => c.fieldKey === 'unlockEconomics' || c.fieldKey.startsWith('economics')
+            );
+          const touchesCipher =
+            input.scope === 'cipher' ||
+            cleanChanges.some((c) =>
+              ['unlock', 'cipher', 'city', 'fuel', 'furnace', 'collector', 'fuelMode', 'stack'].includes(
+                c.fieldKey
+              )
+            );
+          if (touchesBasement) clearCalculationLock('basement');
+          if (touchesCipher) clearCalculationLock('cipher');
+          dispatchLicenseChangeEvent();
+        } catch {
+          // ignore local unlock error
+        }
+      }
     } catch (err) {
       console.warn('Ошибка отправки заявки в Firestore, сохранено локально:', err);
     }
@@ -312,7 +380,9 @@ export async function submitEcologyChangeRequest(input: {
     requestedCalculations:
       input.scope === 'basement' ? ['ecology_2'] : ['ecology_1', 'ecology_2'],
     requestedChanges: cleanChanges,
-    status: 'pending',
+    status: isAutoApproved ? 'approved' : 'pending',
+    autoApproved: isAutoApproved,
+    adminNote: autoAdminNote || undefined,
     createdAt: nowIso,
     source: syncedToCloud ? 'cloud' : 'local',
   };
