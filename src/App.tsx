@@ -6,7 +6,7 @@
 
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import confetti from 'canvas-confetti';
-import { Shield, Save, RotateCcw, ArrowRight } from 'lucide-react';
+import {Shield, Save, RotateCcw, ArrowRight } from 'lucide-react';
 import { Header } from './components/Header';
 import { TaskCipherInput } from './components/TaskCipherInput';
 import { EmissionsCalculator } from './components/EmissionsCalculator';
@@ -26,6 +26,7 @@ import { MaterialsCatalogModal } from './components/MaterialsCatalogModal';
 import { InstructionModal } from './components/InstructionModal';
 import { NormativeWarningBanner } from './components/NormativeWarningBanner';
 import { LicenseModal } from './components/LicenseModal';
+import { ChangeRequestModal } from './components/ChangeRequestModal';
 import {
   AdminLicensesTab,
   AdminWorkspaceEditRequest,
@@ -63,8 +64,13 @@ import {
   syncLockToCloud,
   subscribeToActiveLicenseCloud,
   updateLicenseParamsCloud,
+  activateLicenseWithCloud,
+  loadCentralLicenseByKeyForAdmin,
 } from './logic/firebaseLicense';
-import { auth, isSignedInAdmin } from './firebase';
+import { auth, isSignedInAdmin,
+  auth,
+  signInAdminWithGoogle,
+} from './firebase';
 import {
   CreatorContactInfo,
   getLocalCreatorContact,
@@ -202,6 +208,8 @@ export default function App() {
   const [isOverridesEditorOpen, setIsOverridesEditorOpen] = useState<boolean>(false);
   const [isLicenseModalOpen, setIsLicenseModalOpen] = useState<boolean>(false);
   const [licenseModalScope, setLicenseModalScope] = useState<LicenseScope>('cipher');
+  const [isChangeRequestModalOpen, setIsChangeRequestModalOpen] = useState<boolean>(false);
+  const [changeRequestScope, setChangeRequestScope] = useState<LicenseScope>('cipher');
   const [isInstructionModalOpen, setIsInstructionModalOpen] = useState<boolean>(() => {
     try {
       if (typeof window !== 'undefined' && window.location.hash.toLowerCase() === '#admin') {
@@ -550,8 +558,16 @@ export default function App() {
     const { req, keepCipherLocked, keepBasementLocked } = adminEditSession;
 
     if (req.mode === 'cloud' && !isSignedInAdmin(auth?.currentUser)) {
-      showToast('Войдите в Google как администратор для сохранения изменений в облако Firebase.');
-      return;
+      try {
+        const signedUser = await signInAdminWithGoogle();
+        if (!isSignedInAdmin(signedUser)) {
+          showToast('Выбранный аккаунт Google не имеет прав администратора.');
+          return;
+        }
+      } catch {
+        showToast('Войдите в Google как администратор для сохранения изменений в облако Firebase.');
+        return;
+      }
     }
 
     setAdminEditSession((prev) => (prev ? { ...prev, saving: true } : null));
@@ -698,6 +714,64 @@ export default function App() {
     setLicenseModalScope(scope);
     setIsLicenseModalOpen(true);
   };
+
+
+  // CENTRAL_AUTO_KEY_EFFECT_V1: автоматическая активация ключа и загрузка расчёта из Единого Центра (?autoKey=...&adminMode=true)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const autoKey = (params.get('autoKey') || '').trim();
+    if (!autoKey) return;
+    const isAdminLink = params.get('adminMode') === 'true';
+    const scopeParam = params.get('scope') === 'basement' ? 'basement' : 'cipher';
+    let cancelled = false;
+
+    (async () => {
+      try {
+        await activateLicenseWithCloud(scopeParam, autoKey);
+        if (cancelled) return;
+        setLicenseStatus(getLicenseStatus());
+        setIsMasterMode(isMasterLicenseActive());
+        setCipherKeyHash(getActiveKeyHash('cipher'));
+        setBasementKeyHash(getActiveKeyHash('basement'));
+        if (!isAdminLink) return;
+        const loaded = await loadCentralLicenseByKeyForAdmin(autoKey);
+        if (cancelled || !loaded) return;
+
+        const baseRecord: ManagedLicenseRecord = {
+          keyHash: loaded.keyHash,
+          keyCode: loaded.keyCode,
+          ownerName: loaded.ownerName,
+          scope: scopeParam,
+          pairId: loaded.pairId,
+          active: loaded.active,
+          activated: true,
+          locked: loaded.locked,
+          rawCipherPreview: loaded.rawCipherPreview || '',
+          cipherSnapshot: (loaded.cipherSnapshot as DecodedCipher | null) ?? null,
+          basementOverrides: (loaded.basementOverrides as Partial<CalculationOverrides> | null) ?? null,
+          notes: loaded.notes || '',
+          adminRevision: loaded.adminRevision,
+        };
+
+        handleStartAdminWorkspaceEdit({
+          mode: 'cloud',
+          ownerName: loaded.ownerName,
+          pairId: loaded.pairId,
+          cipherRecord: baseRecord,
+          basementRecord: baseRecord,
+          initialTab: params.get('scope') === 'basement' ? 'economics' : 'task',
+        });
+      } catch (err) {
+        console.warn('Ошибка авто-загрузки ?autoKey:', err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleCipherChange = (newCipher: DecodedCipher) => {
     if (!effectiveCipherLicensed) {
@@ -1455,6 +1529,10 @@ export default function App() {
             isBasementLicensed={effectiveBasementLicensed}
             onRequireCipherLicense={requireCipherLicense}
             onOpenLicenseModal={() => openLicenseModal('cipher')}
+        onOpenChangeRequest={(scope) => {
+          setChangeRequestScope(scope ?? (activeTab === 'economics' ? 'basement' : 'cipher'));
+          setIsChangeRequestModalOpen(true);
+        }}
           />
         )}
 
@@ -1574,6 +1652,19 @@ export default function App() {
         initialScope={licenseModalScope}
         onClose={() => setIsLicenseModalOpen(false)}
         onSuccess={handleLicenseActivated}
+        onOpenChangeRequest={(scope) => {
+          setChangeRequestScope(scope);
+          setIsChangeRequestModalOpen(true);
+        }}
+      />
+
+      <ChangeRequestModal
+        isOpen={isChangeRequestModalOpen}
+        initialScope={changeRequestScope}
+        currentCipher={cipher}
+        creatorInfo={creatorInfo}
+        onClose={() => setIsChangeRequestModalOpen(false)}
+        onSubmitted={(msg) => showToast(msg)}
       />
 
       <ExcelPasswordModal
