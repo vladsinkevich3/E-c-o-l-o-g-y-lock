@@ -1,10 +1,15 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * Модальное окно отправки заявки администратору на изменение расчётов (Инженерная экология)
+ * Модальное окно отправки и истории заявок администратору (Инженерная экология)
+ * Синхронизировано по возможностям с Теплофизикой и ТГУ:
+ * - Переключение разделов ЭКО-1 (Шифр) / ЭКО-2 (Экономика)
+ * - Таблица конкретных изменений (Параметр -> Текущее -> Желаемое) с автоподстановкой
+ * - Кнопки уведомления в Telegram, на Email и копирование текста
+ * - Вкладка «Мои заявки» с историей обращений
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
   Send,
@@ -14,23 +19,32 @@ import {
   AlertTriangle,
   MessageCircle,
   ExternalLink,
+  Mail,
+  Copy,
+  Check,
+  History,
+  ArrowRight,
+  Clock,
 } from 'lucide-react';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db } from '../firebase';
 import { DecodedCipher } from '../logic/decodeCipher';
-import { LicenseScope, getActiveKeyHash } from '../logic/license';
+import { LicenseScope } from '../logic/license';
 import {
   CreatorContactInfo,
   DEFAULT_CREATOR_CONTACT,
-  getSafeTelegramUrl,
+  sanitizeCreatorContact,
 } from '../logic/creatorSettings';
-
-interface ChangeRequestRow {
-  fieldKey: string;
-  fieldLabel: string;
-  currentValue: string;
-  targetValue: string;
-}
+import {
+  EcologyChangeRequestItem,
+  EcologyChangeRequestRecord,
+  buildEcologyMailtoNotifyUrl,
+  buildEcologyTelegramNotifyUrl,
+  formatEcologyChangeRequestText,
+  getEcologyCurrentFieldValue,
+  getEcologyFieldPresets,
+  getLocalEcologyChangeRequests,
+  submitEcologyChangeRequest,
+  subscribeLocalEcologyChangeRequests,
+} from '../logic/changeRequests';
 
 interface ChangeRequestModalProps {
   isOpen: boolean;
@@ -41,15 +55,17 @@ interface ChangeRequestModalProps {
   onSubmitted?: (message: string) => void;
 }
 
-const ECOLOGY_FIELD_PRESETS: Array<{ key: string; label: string; placeholder: string }> = [
-  { key: 'cipher', label: 'Шифр / город / котельная', placeholder: 'Например: МНСК-12...' },
-  { key: 'fuel', label: 'Вид топлива (wallCode)', placeholder: 'Например: Природный газ' },
-  { key: 'furnace', label: 'Топка и золоуловитель', placeholder: 'Укажите требуемую модель' },
-  { key: 'economics', label: 'Экономика и штрафы (разд. 6–7)', placeholder: 'Открыть/обновить параметры' },
-  { key: 'unlock', label: 'Снять фиксацию варианта', placeholder: 'Снять фиксацию (разблокировать)' },
-  { key: 'permissions', label: 'Права на расчёты (ЭКО-1 / ЭКО-2)', placeholder: 'Открыть оба раздела' },
-  { key: 'custom', label: 'Другой параметр', placeholder: 'Укажите желаемое значение' },
-];
+function fmtDateShort(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('ru-RU', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
   isOpen,
@@ -59,53 +75,77 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
   onClose,
   onSubmitted,
 }) => {
+  const contact = useMemo(() => sanitizeCreatorContact(creatorInfo), [creatorInfo]);
+  const [viewMode, setViewMode] = useState<'form' | 'sent' | 'history'>('form');
+  const [scope, setScope] = useState<LicenseScope>(initialScope);
   const [requesterName, setRequesterName] = useState('');
   const [telegram, setTelegram] = useState('');
   const [phone, setPhone] = useState('');
   const [message, setMessage] = useState('');
-  const [rows, setRows] = useState<ChangeRequestRow[]>([]);
-  const [fieldKey, setFieldKey] = useState<string>(initialScope === 'basement' ? 'economics' : 'cipher');
+  const [rows, setRows] = useState<EcologyChangeRequestItem[]>([]);
+  const [fieldKey, setFieldKey] = useState<string>(initialScope === 'basement' ? 'economicsZone' : 'cipher');
   const [customLabel, setCustomLabel] = useState('');
   const [currentVal, setCurrentVal] = useState('');
   const [targetVal, setTargetVal] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [sentId, setSentId] = useState<string | null>(null);
+  const [lastRecord, setLastRecord] = useState<EcologyChangeRequestRecord | null>(null);
+  const [copiedId, setCopiedId] = useState(false);
+  const [historyList, setHistoryList] = useState<EcologyChangeRequestRecord[]>(() =>
+    getLocalEcologyChangeRequests()
+  );
+
+  const presets = useMemo(() => getEcologyFieldPresets(scope), [scope]);
+  const activePreset = presets.find((p) => p.key === fieldKey) ?? presets[0];
+
+  useEffect(() => {
+    const refresh = () => setHistoryList(getLocalEcologyChangeRequests());
+    refresh();
+    return subscribeLocalEcologyChangeRequests(refresh);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
+    setViewMode('form');
     setErrorMsg(null);
-    setSentId(null);
+    setLastRecord(null);
+    setCopiedId(false);
+    setScope(initialScope);
     setRows([]);
-    setFieldKey(initialScope === 'basement' ? 'economics' : 'cipher');
+    const defaultField = initialScope === 'basement' ? 'economicsZone' : 'cipher';
+    setFieldKey(defaultField);
     setCustomLabel('');
-    setCurrentVal(currentCipher.rawCipher || `${currentCipher.cityCode}, ${currentCipher.wallCode}`);
+    setCurrentVal(getEcologyCurrentFieldValue(defaultField, currentCipher));
     setTargetVal('');
     if (currentCipher.studentName && !requesterName) {
-      setRequesterName(currentCipher.studentName);
+      const full = currentCipher.groupName
+        ? `${currentCipher.studentName} (${currentCipher.groupName})`
+        : currentCipher.studentName;
+      setRequesterName(full);
     }
   }, [isOpen, initialScope, currentCipher, requesterName]);
 
   if (!isOpen) return null;
 
-  const activePreset =
-    ECOLOGY_FIELD_PRESETS.find((p) => p.key === fieldKey) ?? ECOLOGY_FIELD_PRESETS[0];
+  const handleScopeSwitch = (nextScope: LicenseScope) => {
+    setScope(nextScope);
+    const nextField = nextScope === 'basement' ? 'economicsZone' : 'cipher';
+    setFieldKey(nextField);
+    setCurrentVal(getEcologyCurrentFieldValue(nextField, currentCipher));
+    setTargetVal('');
+  };
 
   const handleFieldChange = (nextKey: string) => {
     setFieldKey(nextKey);
-    if (nextKey === 'cipher') {
-      setCurrentVal(currentCipher.rawCipher || '');
-    } else if (nextKey === 'fuel') {
-      setCurrentVal(currentCipher.wallCode || '');
-    } else if (nextKey === 'furnace') {
-      setCurrentVal(`${currentCipher.roofCode} / ${currentCipher.basementCode}`);
-    } else {
-      setCurrentVal('');
-    }
-    setTargetVal(nextKey === 'unlock' ? 'Снять фиксацию (разблокировать)' : '');
+    setCurrentVal(getEcologyCurrentFieldValue(nextKey, currentCipher));
+    setTargetVal(
+      nextKey === 'unlock' || nextKey === 'unlockEconomics'
+        ? 'Снять фиксацию (разблокировать)'
+        : ''
+    );
   };
 
-  const buildPendingRow = (): ChangeRequestRow | null => {
+  const buildPendingRow = (): EcologyChangeRequestItem | null => {
     const tv = targetVal.trim();
     if (!tv) return null;
     const label = fieldKey === 'custom' ? customLabel.trim() || 'Параметр' : activePreset.label;
@@ -132,45 +172,27 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
     e.preventDefault();
     setErrorMsg(null);
 
-    const cleanName = requesterName.trim().slice(0, 120);
-    if (!cleanName) {
-      setErrorMsg('Укажите ваше имя или ФИО.');
-      return;
-    }
-
     const pending = buildPendingRow();
     const allChanges = pending ? [...rows, pending] : [...rows];
-    if (allChanges.length === 0 && !message.trim()) {
-      setErrorMsg('Укажите хотя бы одно изменение или напишите комментарий.');
-      return;
-    }
-
-    const activeHash = getActiveKeyHash('cipher') || getActiveKeyHash('basement') || null;
-    const keyPreview = activeHash ? `Ключ ${activeHash.slice(0, 8).toUpperCase()}…` : null;
-    const id = `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
     setIsSubmitting(true);
     try {
-      if (!db) {
-        throw new Error('Нет подключения к базе Firebase.');
-      }
-      await setDoc(doc(db, 'change_requests', id), {
-        id,
-        appId: 'ecology',
-        requesterName: cleanName,
-        telegram: telegram.trim().slice(0, 64),
-        phone: phone.trim().slice(0, 32),
-        keyHash: activeHash,
-        keyPreview,
-        message: message.trim().slice(0, 1000),
-        requestedCalculations: ['ecology_1', 'ecology_2'],
+      const record = await submitEcologyChangeRequest({
+        scope,
+        requesterName,
+        telegram,
+        phone,
+        message,
         requestedChanges: allChanges,
-        status: 'pending',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
-      setSentId(id);
-      onSubmitted?.('Заявка на изменение отправлена в Единый Центр Лицензий!');
+      setLastRecord(record);
+      setViewMode('sent');
+      setHistoryList(getLocalEcologyChangeRequests());
+      onSubmitted?.(
+        record.source === 'cloud'
+          ? 'Заявка на изменение отправлена в Единый Центр Лицензий!'
+          : 'Заявка сохранена локально. Для мгновенной реакции отправьте уведомление в Telegram.'
+      );
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Не удалось отправить заявку в Единый Центр.'
@@ -180,7 +202,15 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
     }
   };
 
-  const tgAdminUrl = getSafeTelegramUrl(creatorInfo.telegram);
+  const handleCopyText = async (rec: EcologyChangeRequestRecord) => {
+    try {
+      await navigator.clipboard.writeText(formatEcologyChangeRequestText(rec));
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 1800);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
 
   return (
     <div
@@ -189,43 +219,171 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
       aria-modal="true"
       aria-label="Запрос на изменение расчёта"
     >
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto text-xs text-slate-100">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+      <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-5 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto text-xs text-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2">
             <Send className="w-4 h-4 text-amber-400" />
             <h3 className="text-sm font-bold text-white">Запрос на изменение расчёта (Экология)</h3>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 text-slate-400 hover:text-white cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setViewMode('form')}
+              className={`px-2.5 py-1 rounded-lg font-medium transition cursor-pointer ${
+                viewMode === 'form' || viewMode === 'sent'
+                  ? 'bg-amber-600/20 text-amber-200 border border-amber-500/40'
+                  : 'bg-slate-800 text-slate-300 hover:text-white'
+              }`}
+            >
+              Новая заявка
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('history')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-medium transition cursor-pointer ${
+                viewMode === 'history'
+                  ? 'bg-sky-600/20 text-sky-200 border border-sky-500/40'
+                  : 'bg-slate-800 text-slate-300 hover:text-white'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>Мои заявки ({historyList.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1 text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        {sentId ? (
-          <div className="space-y-4 py-2">
+        {viewMode === 'history' ? (
+          <div className="space-y-2.5">
+            {historyList.length === 0 ? (
+              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-6 text-center text-slate-400">
+                Вы ещё не отправляли заявок на изменение из этого браузера.
+              </div>
+            ) : (
+              historyList.map((rec) => (
+                <div
+                  key={rec.id}
+                  className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-semibold">
+                        {rec.scope === 'basement' ? 'ЭКО-2 · Экономика' : 'ЭКО-1 · Шифр'}
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-400">{rec.id}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                      <Clock className="w-3 h-3" />
+                      <span>{fmtDateShort(rec.createdAt)}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded font-semibold ${
+                          rec.source === 'cloud'
+                            ? 'bg-emerald-500/15 text-emerald-300'
+                            : 'bg-amber-500/15 text-amber-300'
+                        }`}
+                      >
+                        {rec.source === 'cloud' ? 'В облаке' : 'Локально'}
+                      </span>
+                    </div>
+                  </div>
+                  {rec.requestedChanges.length > 0 && (
+                    <div className="space-y-1 text-[11px]">
+                      {rec.requestedChanges.map((c, idx) => (
+                        <div key={idx} className="flex flex-wrap items-center gap-1 text-slate-200">
+                          <span className="font-semibold text-slate-300">{c.fieldLabel}:</span>
+                          {c.currentValue && (
+                            <>
+                              <span className="text-slate-400">{c.currentValue}</span>
+                              <ArrowRight className="w-3 h-3 text-slate-500" />
+                            </>
+                          )}
+                          <span className="text-emerald-300 font-medium">{c.targetValue}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {rec.message && (
+                    <div className="text-[11px] text-slate-400 italic">«{rec.message}»</div>
+                  )}
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    <a
+                      href={buildEcologyTelegramNotifyUrl(rec, contact)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-500/30"
+                    >
+                      <MessageCircle className="w-3 h-3" />
+                      <span>Telegram</span>
+                    </a>
+                    <a
+                      href={buildEcologyMailtoNotifyUrl(rec)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                    >
+                      <Mail className="w-3 h-3" />
+                      <span>Email</span>
+                    </a>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        ) : viewMode === 'sent' && lastRecord ? (
+          <div className="space-y-4 py-1">
             <div className="flex items-start gap-2.5 bg-emerald-950/60 border border-emerald-500/40 rounded-xl p-3.5 text-emerald-200">
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <div className="font-bold text-white">Заявка отправлена администратору!</div>
+                <div className="font-bold text-white">Заявка оформлена и сохранена!</div>
                 <div className="text-[11px] text-emerald-300">
-                  ID: <span className="font-mono">{sentId}</span>. Администратор увидит её в Едином Центре Лицензий и применит изменения.
+                  ID: <span className="font-mono">{lastRecord.id}</span> ·{' '}
+                  {lastRecord.source === 'cloud'
+                    ? 'Отправлена администратору в Единый Центр Лицензий (Firebase).'
+                    : 'Сохранена локально — отправьте текст администратору в Telegram или на Email.'}
                 </div>
               </div>
             </div>
-            <div className="flex items-center justify-between gap-2">
+
+            <div className="flex flex-wrap items-center gap-2">
               <a
-                href={tgAdminUrl}
+                href={buildEcologyTelegramNotifyUrl(lastRecord, contact)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sky-400 hover:underline"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
-                <span>Написать в Telegram ({creatorInfo.telegram})</span>
+                <span>Написать в Telegram ({contact.telegram})</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
+              <a
+                href={buildEcologyMailtoNotifyUrl(lastRecord)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>На Email</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => void handleCopyText(lastRecord)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium cursor-pointer"
+              >
+                {copiedId ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedId ? 'Скопировано' : 'Копировать текст'}</span>
+              </button>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setViewMode('history')}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+              >
+                Мои заявки
+              </button>
               <button
                 type="button"
                 onClick={onClose}
@@ -237,6 +395,31 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleScopeSwitch('cipher')}
+                className={`py-2 px-3 rounded-xl font-semibold border transition cursor-pointer ${
+                  scope === 'cipher'
+                    ? 'bg-emerald-600/20 border-emerald-500 text-emerald-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                ЭКО-1 · Основной расчёт (Шифр)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleScopeSwitch('basement')}
+                className={`py-2 px-3 rounded-xl font-semibold border transition cursor-pointer ${
+                  scope === 'basement'
+                    ? 'bg-sky-600/20 border-sky-500 text-sky-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                ЭКО-2 · Экономика и штрафы
+              </button>
+            </div>
+
             <div className="space-y-1">
               <label className="text-slate-300 font-medium block">ФИО / Группа *</label>
               <input
@@ -280,7 +463,7 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
                   onChange={(e) => handleFieldChange(e.target.value)}
                   className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
                 >
-                  {ECOLOGY_FIELD_PRESETS.map((p) => (
+                  {presets.map((p) => (
                     <option key={p.key} value={p.key}>
                       {p.label}
                     </option>
