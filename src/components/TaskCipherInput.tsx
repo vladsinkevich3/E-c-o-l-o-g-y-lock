@@ -25,6 +25,7 @@ import {
   Plus,
   Pencil,
   Trash2,
+  Send,
 } from 'lucide-react';
 import {
   DecodedCipher,
@@ -54,6 +55,7 @@ import {
 import { PRESET_PROJECTS } from '../db/projectsDb';
 import { NumericInput } from './NumericInput';
 import { CustomCityModal } from './CustomCityModal';
+import { LicenseScope } from '../logic/license';
 
 interface TaskCipherInputProps {
   cipher: DecodedCipher;
@@ -77,6 +79,7 @@ interface TaskCipherInputProps {
   isBasementLicensed: boolean;
   onRequireCipherLicense: (msg?: string) => void;
   onOpenLicenseModal: () => void;
+  onOpenChangeRequest?: (scope?: LicenseScope) => void;
 }
 
 export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
@@ -97,6 +100,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
   isBasementLicensed,
   onRequireCipherLicense,
   onOpenLicenseModal,
+  onOpenChangeRequest,
 }) => {
   const activeCipher = isCipherLocked ? cipher : draftCipher;
   const ov = activeCipher.overrides || {};
@@ -330,6 +334,21 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
             <Calculator className="w-4 h-4" />
             <span>{isCipherLocked ? 'Вариант рассчитан и зафиксирован' : 'Рассчитать и зафиксировать'}</span>
           </button>
+          {isCipherLicensed && onOpenChangeRequest && (
+            <button
+              type="button"
+              data-testid="task-change-request-btn"
+              onClick={() => onOpenChangeRequest('cipher')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer border ${
+                isCipherLocked
+                  ? 'bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 border-amber-500/40'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+              }`}
+            >
+              <Send className="w-3.5 h-3.5 text-amber-300" />
+              <span>Запросить изменение</span>
+            </button>
+          )}
         </div>
       </div>
 
