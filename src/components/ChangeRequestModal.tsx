@@ -189,7 +189,9 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
       setViewMode('sent');
       setHistoryList(getLocalEcologyChangeRequests());
       onSubmitted?.(
-        record.source === 'cloud'
+        record.status === 'approved'
+          ? 'Заявка одобрена автоматически! Изменение параметров доступно сразу.'
+          : record.source === 'cloud'
           ? 'Заявка на изменение отправлена в Единый Центр Лицензий!'
           : 'Заявка сохранена локально. Для мгновенной реакции отправьте уведомление в Telegram.'
       );
@@ -281,6 +283,11 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
                       <Clock className="w-3 h-3" />
                       <span>{fmtDateShort(rec.createdAt)}</span>
+                      {rec.status === 'approved' && (
+                        <span className="px-2 py-0.5 rounded font-semibold bg-teal-500/20 text-teal-300 border border-teal-500/30">
+                          {rec.autoApproved ? 'Одобрена авто-ответом' : 'Одобрена'}
+                        </span>
+                      )}
                       <span
                         className={`px-2 py-0.5 rounded font-semibold ${
                           rec.source === 'cloud'
@@ -338,10 +345,16 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
             <div className="flex items-start gap-2.5 bg-emerald-950/60 border border-emerald-500/40 rounded-xl p-3.5 text-emerald-200">
               <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <div className="font-bold text-white">Заявка оформлена и сохранена!</div>
+                <div className="font-bold text-white">
+                  {lastRecord.status === 'approved'
+                    ? 'Заявка одобрена автоматически!'
+                    : 'Заявка оформлена и сохранена!'}
+                </div>
                 <div className="text-[11px] text-emerald-300">
                   ID: <span className="font-mono">{lastRecord.id}</span> ·{' '}
-                  {lastRecord.source === 'cloud'
+                  {lastRecord.status === 'approved'
+                    ? lastRecord.adminNote || 'Автоматический ответ активирован: можно сразу вносить изменения в расчёт.'
+                    : lastRecord.source === 'cloud'
                     ? 'Отправлена администратору в Единый Центр Лицензий (Firebase).'
                     : 'Сохранена локально — отправьте текст администратору в Telegram или на Email.'}
                 </div>
