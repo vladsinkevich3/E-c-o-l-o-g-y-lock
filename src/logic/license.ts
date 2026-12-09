@@ -189,7 +189,7 @@ export interface BuiltInKeyDef {
   ownerName: string;
 }
 
-export const BUILT_IN_KEYS: BuiltInKeyDef[] = [] /* очищено: строгая проверка через Единый Центр (ecology) */ /* очищено: строгая проверка через Единый Центр (ecology) */;
+export const BUILT_IN_KEYS: BuiltInKeyDef[] = [] /* очищено: строгая проверка через Единый Центр (ecology) */ /* очищено: строгая проверка через Единый Центр (ecology) */ /* очищено: строгая проверка через Единый Центр (ecology) */;
 
 const STORAGE_KEYS: Record<LicenseScope, string> = {
   cipher: 'ecology_lic_cipher_v1',
