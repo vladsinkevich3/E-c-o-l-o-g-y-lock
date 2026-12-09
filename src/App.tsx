@@ -1378,6 +1378,10 @@ export default function App() {
         isMasterMode={isMasterMode}
         isExcelUnlocked={isExcelLicensed}
         onOpenLicenseModal={openLicenseModal}
+        onOpenChangeRequest={(scope) => {
+          setChangeRequestScope(scope ?? (activeTab === 'economics' ? 'basement' : 'cipher'));
+          setIsChangeRequestModalOpen(true);
+        }}
         onRequireCipherLicense={requireCipherLicense}
         onSecretAdminTrigger={openHiddenAdminTab}
       />
@@ -1594,6 +1598,10 @@ export default function App() {
             isEconomicsLocked={effectiveBasementLocked}
             onRequireEconomicsLicense={requireBasementLicense}
             onOpenLicenseModal={() => openLicenseModal('basement')}
+            onOpenChangeRequest={(scope) => {
+              setChangeRequestScope(scope ?? 'basement');
+              setIsChangeRequestModalOpen(true);
+            }}
           />
         )}
 
