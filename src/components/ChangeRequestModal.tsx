@@ -46,6 +46,45 @@ import {
   subscribeLocalEcologyChangeRequests,
 } from '../logic/changeRequests';
 
+// CENTRAL_ECOLOGY_VARIANTS_V1: выпадающие списки вариантов для заявок Экологии
+const ECOLOGY_FIELD_VARIANTS: Record<string, string[]> = {
+  region: [
+    'Минская область',
+    'Брестская область',
+    'Витебская область',
+    'Гомельская область',
+    'Гродненская область',
+    'Могилёвская область',
+  ],
+  enterpriseCategory: [
+    'I категория (значительное воздействие)',
+    'II категория (умеренное воздействие)',
+    'III категория (незначительное воздействие)',
+    'IV категория (минимальное воздействие)',
+  ],
+  hazardClass: [
+    '1 класс опасности (чрезвычайно опасные)',
+    '2 класс опасности (высокоопасные)',
+    '3 класс опасности (умеренно опасные)',
+    '4 класс опасности (малоопасные)',
+  ],
+  pollutant: [
+    'Диоксид азота (NO2)',
+    'Оксид углерода (CO)',
+    'Диоксид серы (SO2)',
+    'Твёрдые частицы (пыль недифференцированная)',
+    'Аммиак (NH3)',
+    'Формальдегид',
+    'Бенз(а)пирен',
+  ],
+  economicsZone: [
+    'Зона 1: Населённый пункт с населением свыше 250 тыс. чел. (коэфф. 1.25)',
+    'Зона 2: Населённый пункт от 50 до 250 тыс. чел. (коэфф. 1.15)',
+    'Зона 3: Населённый пункт до 50 тыс. чел. (коэфф. 1.0)',
+    'Курортная / рекреационная территория (коэфф. 1.5)',
+  ],
+};
+
 interface ChangeRequestModalProps {
   isOpen: boolean;
   initialScope?: LicenseScope;
@@ -501,13 +540,49 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
                   placeholder="Текущее значение"
                   className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-300"
                 />
-                <input
-                  type="text"
-                  value={targetVal}
-                  onChange={(e) => setTargetVal(e.target.value)}
-                  placeholder={activePreset.placeholder}
-                  className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
-                />
+                {ECOLOGY_FIELD_VARIANTS[fieldKey] ? (
+                  <div className="space-y-1">
+                    <select
+                      value={
+                        ECOLOGY_FIELD_VARIANTS[fieldKey].includes(targetVal)
+                          ? targetVal
+                          : targetVal
+                          ? '__CUSTOM__'
+                          : ''
+                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setTargetVal(val === '__CUSTOM__' ? '' : val);
+                      }}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                    >
+                      <option value="">Выберите вариант из списка...</option>
+                      {ECOLOGY_FIELD_VARIANTS[fieldKey].map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                      <option value="__CUSTOM__">Предложить своё изменение...</option>
+                    </select>
+                    {(!ECOLOGY_FIELD_VARIANTS[fieldKey].includes(targetVal) || targetVal === '') && (
+                      <input
+                        type="text"
+                        value={targetVal}
+                        onChange={(e) => setTargetVal(e.target.value)}
+                        placeholder="Введите своё предложение..."
+                        className="w-full bg-slate-900 border border-emerald-500/50 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <input
+                    type="text"
+                    value={targetVal}
+                    onChange={(e) => setTargetVal(e.target.value)}
+                    placeholder={activePreset.placeholder}
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                  />
+                )}
               </div>
 
               <button
