@@ -189,7 +189,16 @@ export interface BuiltInKeyDef {
   ownerName: string;
 }
 
-export const BUILT_IN_KEYS: BuiltInKeyDef[] = [] /* очищено: строгая проверка через Единый Центр (ecology) */;
+export const BUILT_IN_KEYS: BuiltInKeyDef[] = [
+  {
+    scope: 'cipher',
+    appDomain: 'ecology',
+    code: 'ECO-EMISSION-PRO-1',
+    hash: '2dde03b66fef166308bf3ab5bc20bfc3ee030ec70454876eb7fe02074cf1e296',
+    pairId: 'builtin-eco-5',
+    ownerName: 'Встроенный Экология #5',
+  },
+];
 
 const STORAGE_KEYS: Record<LicenseScope, string> = {
   cipher: 'ecology_lic_cipher_v1',
