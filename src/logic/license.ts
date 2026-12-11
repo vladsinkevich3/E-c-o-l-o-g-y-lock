@@ -1145,6 +1145,7 @@ export function lockCalculation<T>(
         writeLocalAdminLicenses(localMap);
       }
     }
+    dispatchLicenseChangeEvent();
   } catch (err) {
     console.error('Ошибка сохранения фиксации расчета в localStorage:', err);
   }
@@ -1158,6 +1159,7 @@ export function clearCalculationLock(scope: LicenseScope): void {
   if (!storage) return;
   try {
     storage.removeItem(LOCK_STORAGE_KEYS[scope]);
+    dispatchLicenseChangeEvent();
   } catch (err) {
     console.error('Ошибка сброса фиксации расчета:', err);
   }
