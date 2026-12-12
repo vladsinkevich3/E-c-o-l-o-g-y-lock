@@ -47,6 +47,49 @@ import {
 } from '../logic/changeRequests';
 
 // CENTRAL_ECOLOGY_VARIANTS_V1: выпадающие списки вариантов для заявок Экологии
+const ECO_CITY_VARIANTS = [
+  'МНСК (Минск)',
+  'ГМЛ (Гомель)',
+  'БРСТ (Брест)',
+  'ВТБ (Витебск)',
+  'ГРД (Гродно)',
+  'МГЛ (Могилёв)',
+  'ХАБ (Хабаровск)',
+  'МСК (Москва)',
+  'СПБ (Санкт-Петербург)',
+  'БРН (Барановичи)',
+  'ББР (Бобруйск)',
+  'МЗР (Мозырь)',
+  'НВП (Новополоцк)',
+  'ПЛЦ (Полоцк)',
+];
+
+const ECO_FUEL_VARIANTS = [
+  'gorlovsky_dm — Уголь каменный ДМ',
+  'gorlovsky_ar — Антрацит АР',
+  'donetsk_dr — Уголь ДР',
+  'peat_brick — Торфобрикет (БТ)',
+  'wood_dry — Древесное топливо (щепа / дрова)',
+  'mazut_low — Мазут малосернистый М100',
+  'natural_gas — Природный газ',
+];
+
+const ECO_FURNACE_VARIANTS = [
+  'ТПР — Пневмомеханическая + неподвижная решётка',
+  'СТР — Слоевая ручная решётка',
+  'ТЦР — Цепная решётка прямого/обратного хода',
+  'КТС — Камерная пылеугольная (сухое шлакоудаление)',
+  'КТЖ — Камерная пылеугольная (жидкое шлакоудаление)',
+  'ГМГ — Газомазутная горелочная топка',
+];
+
+const ECO_COLLECTOR_VARIANTS = [
+  'ЦН-15 (циклон одиночный)',
+  'ЦН-15-4 (групповой циклон)',
+  'МВ-УО (мокрый золоуловитель)',
+  'ЭГА (электрофильтр)',
+];
+
 const ECOLOGY_FIELD_VARIANTS: Record<string, string[]> = {
   region: [
     'Минская область',
@@ -83,45 +126,15 @@ const ECOLOGY_FIELD_VARIANTS: Record<string, string[]> = {
     'Зона 3: Населённый пункт до 50 тыс. чел. (коэфф. 1.0)',
     'Курортная / рекреационная территория (коэфф. 1.5)',
   ],
-  cityId: [
-    'МНСК (Минск)',
-    'ГМЛ (Гомель)',
-    'БРСТ (Брест)',
-    'ВТБ (Витебск)',
-    'ГРД (Гродно)',
-    'МГЛ (Могилёв)',
-    'ХАБ (Хабаровск)',
-    'МСК (Москва)',
-    'СПБ (Санкт-Петербург)',
-    'БРН (Барановичи)',
-    'ББР (Бобруйск)',
-    'МЗР (Мозырь)',
-    'НВП (Новополоцк)',
-    'ПЛЦ (Полоцк)',
-  ],
-  fuelId: [
-    'gorlovsky_dm — Уголь каменный ДМ',
-    'gorlovsky_ar — Антрацит АР',
-    'donetsk_dr — Уголь ДР',
-    'peat_brick — Торфобрикет (БТ)',
-    'wood_dry — Древесное топливо (щепа / дрова)',
-    'mazut_low — Мазут малосернистый М100',
-    'natural_gas — Природный газ',
-  ],
-  furnaceId: [
-    'ТПР — Пневмомеханическая + неподвижная решётка',
-    'СТР — Слоевая ручная решётка',
-    'ТЦР — Цепная решётка прямого/обратного хода',
-    'КТС — Камерная пылеугольная (сухое шлакоудаление)',
-    'КТЖ — Камерная пылеугольная (жидкое шлакоудаление)',
-    'ГМГ — Газомазутная горелочная топка',
-  ],
-  collectorId: [
-    'ЦН-15 (циклон одиночный)',
-    'ЦН-15-4 (групповой циклон)',
-    'МВ-УО (мокрый золоуловитель)',
-    'ЭГА (электрофильтр)',
-  ],
+  economicsCurrency: ['у.е.', 'BYN'],
+  city: ECO_CITY_VARIANTS,
+  cityId: ECO_CITY_VARIANTS,
+  fuel: ECO_FUEL_VARIANTS,
+  fuelId: ECO_FUEL_VARIANTS,
+  furnace: ECO_FURNACE_VARIANTS,
+  furnaceId: ECO_FURNACE_VARIANTS,
+  collector: ECO_COLLECTOR_VARIANTS,
+  collectorId: ECO_COLLECTOR_VARIANTS,
 };
 
 interface ChangeRequestModalProps {
@@ -165,6 +178,7 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
   const [customLabel, setCustomLabel] = useState('');
   const [currentVal, setCurrentVal] = useState('');
   const [targetVal, setTargetVal] = useState('');
+  const [isCustomTargetMode, setIsCustomTargetMode] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastRecord, setLastRecord] = useState<EcologyChangeRequestRecord | null>(null);
@@ -195,6 +209,7 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
     setCustomLabel('');
     setCurrentVal(getEcologyCurrentFieldValue(defaultField, currentCipher));
     setTargetVal('');
+    setIsCustomTargetMode(false);
     if (currentCipher.studentName && !requesterName) {
       const full = currentCipher.groupName
         ? `${currentCipher.studentName} (${currentCipher.groupName})`
@@ -211,11 +226,13 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
     setFieldKey(nextField);
     setCurrentVal(getEcologyCurrentFieldValue(nextField, currentCipher));
     setTargetVal('');
+    setIsCustomTargetMode(false);
   };
 
   const handleFieldChange = (nextKey: string) => {
     setFieldKey(nextKey);
     setCurrentVal(getEcologyCurrentFieldValue(nextKey, currentCipher));
+    setIsCustomTargetMode(false);
     setTargetVal(
       nextKey === 'unlock' || nextKey === 'unlockEconomics'
         ? 'Снять фиксацию (разблокировать)'
@@ -232,6 +249,7 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
       fieldLabel: label,
       currentValue: currentVal.trim(),
       targetValue: tv,
+      isCustomProposal: isCustomTargetMode || fieldKey === 'custom',
     };
   };
 
@@ -243,6 +261,7 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
     }
     setRows((prev) => [...prev, row]);
     setTargetVal('');
+    setIsCustomTargetMode(false);
     setErrorMsg(null);
   };
 
@@ -268,7 +287,7 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
       setHistoryList(getLocalEcologyChangeRequests());
       onSubmitted?.(
         record.status === 'approved'
-          ? 'Заявка одобрена автоматически! Изменение параметров доступно сразу.'
+          ? 'Заявка одобрена автоматически! Параметры расчёта обновлены.'
           : record.source === 'cloud'
           ? 'Заявка на изменение отправлена в Единый Центр Лицензий!'
           : 'Заявка сохранена локально. Для мгновенной реакции отправьте уведомление в Telegram.'
@@ -431,9 +450,9 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
                 <div className="text-[11px] text-emerald-300">
                   ID: <span className="font-mono">{lastRecord.id}</span> ·{' '}
                   {lastRecord.status === 'approved'
-                    ? lastRecord.adminNote || 'Автоматический ответ активирован: можно сразу вносить изменения в расчёт.'
+                    ? lastRecord.adminNote || 'Автоматический ответ: изменение применено к расчёту.'
                     : lastRecord.source === 'cloud'
-                    ? 'Отправлена администратору в Единый Центр Лицензий (Firebase).'
+                    ? 'Отправлена администратору в Единый Центр Лицензий.'
                     : 'Сохранена локально — отправьте текст администратору в Telegram или на Email.'}
                 </div>
               </div>
@@ -583,15 +602,21 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
                   <div className="space-y-1">
                     <select
                       value={
-                        ECOLOGY_FIELD_VARIANTS[fieldKey].includes(targetVal)
-                          ? targetVal
-                          : targetVal
+                        isCustomTargetMode
                           ? '__CUSTOM__'
+                          : ECOLOGY_FIELD_VARIANTS[fieldKey].includes(targetVal)
+                          ? targetVal
                           : ''
                       }
                       onChange={(e) => {
                         const val = e.target.value;
-                        setTargetVal(val === '__CUSTOM__' ? '' : val);
+                        if (val === '__CUSTOM__') {
+                          setIsCustomTargetMode(true);
+                          setTargetVal('');
+                        } else {
+                          setIsCustomTargetMode(false);
+                          setTargetVal(val);
+                        }
                       }}
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
                     >
@@ -603,7 +628,7 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
                       ))}
                       <option value="__CUSTOM__">Предложить своё изменение...</option>
                     </select>
-                    {(!ECOLOGY_FIELD_VARIANTS[fieldKey].includes(targetVal) || targetVal === '') && (
+                    {isCustomTargetMode && (
                       <input
                         type="text"
                         value={targetVal}
@@ -623,6 +648,12 @@ export const ChangeRequestModal: React.FC<ChangeRequestModalProps> = ({
                   />
                 )}
               </div>
+
+              {(isCustomTargetMode || fieldKey === 'custom') && (
+                <div className="text-[11px] text-amber-300/90 bg-amber-950/35 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
+                  Своё предложение всегда направляется на ручную проверку администратору.
+                </div>
+              )}
 
               <button
                 type="button"
