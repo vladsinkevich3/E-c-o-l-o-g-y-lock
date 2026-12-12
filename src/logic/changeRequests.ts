@@ -4,7 +4,7 @@
  * Модуль заявок на изменение параметров и прав расчёта (Инженерная экология)
  * - Сохраняет локальную историю заявок в localStorage
  * - Отправляет заявки в Cloudflare Workers + D1 (или Firebase Firestore fallback) с appId='ecology'
- * - Поддерживает автоматическое одобрение заявок при включённом авто-ответе в Едином Центре
+ * - Поддерживает автоматическое одобрение заявок с применением параметров без снятия фиксации (кроме unlock)
  * - Формирует быстрые ссылки уведомления администратора в Telegram и по Email
  */
 
@@ -52,6 +52,7 @@ export interface EcologyChangeRequestItem {
   fieldLabel: string;
   currentValue: string;
   targetValue: string;
+  isCustomProposal?: boolean;
 }
 
 export interface EcologyChangeRequestRecord {
@@ -256,12 +257,16 @@ export async function submitEcologyChangeRequest(input: {
   }
 
   const cleanChanges = input.requestedChanges
-    .map((c) => ({
-      fieldKey: (c.fieldKey || 'custom').trim().slice(0, 64),
-      fieldLabel: (c.fieldLabel || 'Параметр').trim().slice(0, 120),
-      currentValue: (c.currentValue || '').trim().slice(0, 240),
-      targetValue: (c.targetValue || '').trim().slice(0, 240),
-    }))
+    .map((c) => {
+      const fk = (c.fieldKey || 'custom').trim().slice(0, 64);
+      return {
+        fieldKey: fk,
+        fieldLabel: (c.fieldLabel || 'Параметр').trim().slice(0, 120),
+        currentValue: (c.currentValue || '').trim().slice(0, 240),
+        targetValue: (c.targetValue || '').trim().slice(0, 240),
+        isCustomProposal: Boolean(c.isCustomProposal || fk === 'custom'),
+      };
+    })
     .filter((c) => Boolean(c.targetValue));
 
   const cleanMessage = (input.message || '').trim().slice(0, 1000);
@@ -310,8 +315,12 @@ export async function submitEcologyChangeRequest(input: {
     }
   };
 
-  const wantsUnlock =
-    cleanChanges.length === 0 || cleanChanges.some((c) => c.fieldKey !== 'permissions');
+  // Фиксация снимается только при явном запросе разблокировки (unlock / unlockEconomics);
+  // при изменении параметров расчёт остаётся зафиксированным (locked: true)
+  const wantsUnlock = cleanChanges.some(
+    (c) => c.fieldKey === 'unlock' || c.fieldKey === 'unlockEconomics'
+  );
+  const hasCustomProposal = cleanChanges.some((c) => c.isCustomProposal || c.fieldKey === 'custom');
 
   const workerUrl = getEcologyCentralWorkerUrl();
   if (workerUrl) {
@@ -347,7 +356,12 @@ export async function submitEcologyChangeRequest(input: {
           isAutoApproved = true;
           autoAdminNote =
             cfData.adminNote || 'Автоматический ответ: заявка одобрена автоматически.';
-          if (wantsUnlock) unlockEcologyLocally();
+          if (wantsUnlock) {
+            unlockEcologyLocally();
+          } else if (activeHash && typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('cf_hub_license_updated', { detail: { keyHash: activeHash } }));
+            dispatchLicenseChangeEvent();
+          }
         }
       }
     } catch (err) {
@@ -357,7 +371,7 @@ export async function submitEcologyChangeRequest(input: {
 
   if (!syncedToCloud && db) {
     try {
-      if (activeHash) {
+      if (activeHash && !hasCustomProposal) {
         try {
           const licSnap = await getDoc(doc(db, 'licenses', activeHash));
           if (licSnap.exists()) {
@@ -393,6 +407,7 @@ export async function submitEcologyChangeRequest(input: {
           fieldLabel: c.fieldLabel,
           currentValue: c.currentValue,
           requestedValue: c.targetValue,
+          isCustomProposal: Boolean(c.isCustomProposal),
         })),
         status: isAutoApproved ? 'approved' : 'pending',
         autoApproved: isAutoApproved,
