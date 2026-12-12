@@ -105,7 +105,6 @@ import {
   ECONOMICS_OVERRIDE_KEYS,
 } from './EconomicsCalculator';
 import { AdminCreatorContactCard } from './AdminCreatorContactCard';
-import { useEffect, useState } from 'react';
 
 const ADMIN_SESSION_KEY = 'ecology_admin_unlocked_v1';
 
